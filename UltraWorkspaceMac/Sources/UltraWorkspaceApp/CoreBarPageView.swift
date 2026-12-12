@@ -160,6 +160,10 @@ struct CoreBarPageView: View {
     /// switching one off turns the list into "all the others".
     @ViewBuilder private func cycleSwitch(package pkg: String) -> some View {
         if settings.barCycle, let page = page(ofPackage: pkg), installedPages.contains(page) {
+            // The word and the switch as one tight group at the right of the row. A labelled Toggle in a grouped form
+            // takes all the width it can get and puts its label at the left of that, which left "Cycle" floating at a
+            // different place on every row (0.7.4).
+            Text("Cycle").font(.callout).foregroundStyle(.secondary).fixedSize()
             Toggle("Cycle", isOn: Binding(
                 get: { settings.barCyclePages.isEmpty || settings.barCyclePages.contains(page) },
                 set: { on in
@@ -168,7 +172,7 @@ struct CoreBarPageView: View {
                     if on { set.insert(page) } else { set.remove(page) }
                     settings.barCyclePages = set.count == all.count ? [] : all.filter { set.contains($0) }
                 }))
-                .toggleStyle(.switch).controlSize(.mini)
+                .labelsHidden().toggleStyle(.switch).controlSize(.mini).fixedSize()
                 .help("Show this app in turn while Cycle through the bar apps is on")
         }
     }
