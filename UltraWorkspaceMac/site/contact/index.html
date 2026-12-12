@@ -68,6 +68,26 @@
     </div>
   </section>
 
+  <!-- News by e-mail. Shown only when data-buttondown names the Buttondown account (the script at the bottom sets
+       the form's address from it); empty = the section stays hidden. -->
+  <section class="section" id="news" data-buttondown="" hidden>
+    <div class="container">
+      <div class="section-head">
+        <p class="eyebrow">News</p>
+        <h2>Hear about new releases.</h2>
+        <p>Leave your e-mail address and I'll write when there is a new Deckhand, a new bar app or something worth knowing about the UltraBar X. A few times a year, written by me, never passed on.</p>
+      </div>
+      <form class="subscribe" id="news-form" method="post" target="_blank" rel="noopener">
+        <label for="news-email">E-mail address</label>
+        <div class="subscribe-row">
+          <input type="email" id="news-email" name="email" autocomplete="email" placeholder="you@example.com" required>
+          <button class="btn btn-primary" type="submit">Subscribe <span class="arrow">→</span></button>
+        </div>
+        <p class="meta">You get one e-mail to confirm. Your address is kept by Buttondown, the service that sends the news, and used for nothing else; every e-mail has a link to unsubscribe, which also deletes it.</p>
+      </form>
+    </div>
+  </section>
+
   <section class="section" id="before">
     <div class="container">
       <div class="section-head">
@@ -143,6 +163,14 @@
 </footer>
 
 <script>
+(function () {
+  // The news form posts to Buttondown's embed address for the account named on the section; no account, no form.
+  var sec = document.getElementById('news'); if (!sec) return;
+  var user = (sec.dataset.buttondown || '').trim();
+  if (!/^[A-Za-z0-9_-]+$/.test(user)) return;
+  document.getElementById('news-form').action = 'https://buttondown.com/api/emails/embed-subscribe/' + user;
+  sec.hidden = false;
+})();
 (function () {
   // Assembled here so the address is not in the page's markup for harvesters.
   var a = document.getElementById('mail'); if (!a) return;

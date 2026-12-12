@@ -218,3 +218,10 @@ a:hover .arrow, .btn:hover .arrow, .card:hover .arrow { transform:translateX(4px
 .faq summary { cursor:pointer; font-weight:700; list-style-position:outside; min-height:24px }
 .faq details[open] summary { margin-bottom:.5rem }
 .faq p { margin:0; color:var(--text) }
+
+/* Contact → News: the e-mail sign-up. */
+.subscribe { display:grid; gap:.5rem; max-width:34rem }
+.subscribe label { font-weight:700 }
+.subscribe-row { display:flex; flex-wrap:wrap; gap:.5rem }
+.subscribe input[type=email] { flex:1 1 14rem; min-height:44px; padding:.6rem .8rem; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font:400 1rem/1.5 var(--font-sans) }
+.subscribe input[type=email]:focus-visible { outline:2px solid var(--ink-900); outline-offset:2px }
