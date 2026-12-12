@@ -73,7 +73,7 @@ final class BarPages {
     let strava = StravaFeed()
     /// The Cask bottles and their Whiskystats auction prices, cached on disk and refreshed within a credit budget.
     let cask = CaskFeed()
-    /// Schiphol's runways and traffic (adsb.lol) and, with the user's key, its timetable; polled while the app is on the bar.
+    /// Schiphol's runways and traffic (adsb.fi, adsb.lol) and, with the user's key, its timetable; polled while the app is on the bar.
     let schiphol = SchipholFeed()
     /// One website's health and its Search Console numbers for the SEO app, refreshed while it is on the bar.
     let seo = SiteFeed()

@@ -2,7 +2,7 @@ import Foundation
 import UltraBarKit
 
 /// Amsterdam Schiphol for the Schiphol bar app: which runways are in use for landing and take-off, worked out from
-/// live ADS-B positions (adsb.lol, keyless, ODbL), the aircraft around the field for a runway schematic, how many
+/// live ADS-B positions (adsb.fi, or adsb.lol when that refuses; keyless), the aircraft around the field for a runway schematic, how many
 /// landed and took off in the last 15 minutes, and — when the user has registered for Schiphol's Public Flight
 /// API — the next arrivals and departures from the airport's own timetable.
 ///
@@ -100,6 +100,9 @@ final class SchipholFeed {
     /// When the counts started: the first poll after a gap of more than two minutes.
     private var movementsSince = Date.distantPast
     private(set) var trafficError: String?
+    /// The ADS-B network the last positions came from, for the settings.
+    private(set) var trafficSource = ""
+    private var sources = AdsbSources()
     private(set) var aircraftCount = 0
     private var loops: [Task<Void, Never>] = []
 
@@ -173,16 +176,37 @@ final class SchipholFeed {
 
     private func pollTraffic() async {
         // 20 NM around the field: the whole final approach (25 km) of every runway and the first part of every climb-out.
-        guard let url = URL(string: String(format: "https://api.adsb.lol/v2/point/%.4f/%.4f/20", Self.ref.lat, Self.ref.lon)) else { return }
-        do {
-            let (data, resp) = try await session.data(from: url)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { trafficError = "adsb.lol answered \((resp as? HTTPURLResponse)?.statusCode ?? 0)"; return }
-            guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let ac = obj["ac"] as? [[String: Any]] else { trafficError = "adsb.lol sent something unexpected"; return }
-            // After a gap (Mac asleep, app just installed) the counts start over from here.
-            if Date().timeIntervalSince(lastFetch) > 120 { movementsSince = Date() }
-            ingest(ac)
-            trafficError = nil; lastFetch = Date()
-        } catch { trafficError = "adsb.lol: \(error.localizedDescription)" }
+        // Each source at most once a round: one that refuses is put on hold and the next is asked (AdsbSources).
+        for _ in AdsbSources.all {
+            guard let source = sources.pick(), let url = source.url(lat: Self.ref.lat, lon: Self.ref.lon, nm: 20) else { break }
+            do {
+                let (data, resp) = try await session.data(from: url)
+                let http = resp as? HTTPURLResponse
+                guard http?.statusCode == 200 else {
+                    sources.hold(source, seconds: AdsbSources.holdSeconds(status: http?.statusCode ?? 0, reset: http?.value(forHTTPHeaderField: "x-ratelimit-reset"),
+                                                                          retryAfter: http?.value(forHTTPHeaderField: "Retry-After")))
+                    trafficError = "\(source.name) answered \(http?.statusCode ?? 0)"
+                    continue
+                }
+                guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let ac = obj["ac"] as? [[String: Any]] else {
+                    sources.hold(source, seconds: 300)
+                    trafficError = "\(source.name) sent something unexpected"
+                    continue
+                }
+                // After a gap (Mac asleep, app just installed) the counts start over from here.
+                if Date().timeIntervalSince(lastFetch) > 120 { movementsSince = Date() }
+                ingest(ac)
+                trafficError = nil; lastFetch = Date(); trafficSource = source.name
+                return
+            } catch {
+                // Offline or a timeout says nothing about the source: no hold, the next round tries again.
+                trafficError = "\(source.name): \(error.localizedDescription)"
+                return
+            }
+        }
+        if let free = sources.nextFree() {
+            trafficError = "No aircraft data: \(AdsbSources.all.map(\.name).joined(separator: " and ")) refuse for now. Next try at \(free.formatted(date: .omitted, time: .shortened))."
+        }
     }
 
     private func ingest(_ ac: [[String: Any]]) {

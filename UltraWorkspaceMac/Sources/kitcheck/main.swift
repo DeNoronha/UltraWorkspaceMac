@@ -1244,5 +1244,22 @@ do {
     check(BarCycle.turn(awake: true, idle: 900, front: "a.x", cycle: ["a.x"], homes: homes, interval: 180) == .wait(180, .nothingToCycle), "cycle: one app is nothing to cycle")
 }
 
+// ADS-B sources: the order, a refused source is left alone until it said it answers again.
+do {
+    let t0 = Date(timeIntervalSince1970: 1_795_000_000)
+    var s = AdsbSources()
+    check(s.pick(now: t0)?.name == "adsb.fi" && s.nextFree(now: t0) == nil, "adsb: adsb.fi first")
+    check(AdsbSources.all[0].url(lat: 52.3086, lon: 4.7639, nm: 20)?.absoluteString == "https://opendata.adsb.fi/api/v3/lat/52.3086/lon/4.7639/dist/20"
+          && AdsbSources.all[1].url(lat: 52.3086, lon: 4.7639, nm: 20)?.absoluteString == "https://api.adsb.lol/v2/point/52.3086/4.7639/20", "adsb: each source's own address")
+    s.hold(AdsbSources.all[0], seconds: 600, now: t0)
+    check(s.pick(now: t0)?.name == "adsb.lol" && s.pick(now: t0.addingTimeInterval(601))?.name == "adsb.fi", "adsb: a held source is skipped until its time is up")
+    s.hold(AdsbSources.all[1], seconds: 60374, now: t0)
+    check(s.pick(now: t0) == nil && s.nextFree(now: t0) == t0.addingTimeInterval(600), "adsb: all held, the next try is the earliest release")
+    check(AdsbSources.holdSeconds(status: 429, reset: "60374", retryAfter: nil) == 60374 && AdsbSources.holdSeconds(status: 429, reset: nil, retryAfter: " 120 ") == 120
+          && AdsbSources.holdSeconds(status: 429, reset: nil, retryAfter: nil) == 600 && AdsbSources.holdSeconds(status: 429, reset: "5", retryAfter: nil) == 60
+          && AdsbSources.holdSeconds(status: 429, reset: "999999", retryAfter: nil) == 86400 && AdsbSources.holdSeconds(status: 503, reset: "9", retryAfter: nil) == 300,
+          "adsb: a 429 holds for what the source says (a minute to a day), anything else five minutes")
+}
+
 print(failures == 0 ? "\nALL CHECKS PASSED" : "\n\(failures) CHECK(S) FAILED")
 exit(failures == 0 ? 0 : 1)
