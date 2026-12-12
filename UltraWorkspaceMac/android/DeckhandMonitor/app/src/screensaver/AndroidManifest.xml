@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Deckhand Screensaver (2.7; bar launcher 1.0.10): the bar lists an app that carries these four entries as a
+         screensaver, starts the named activity as it is and asks it to stop with the STOP action. It is an app of its
+         own because the launcher takes an app marked like this off its app cards: with the entries on Weather or
+         Teletekst themselves their cards went blank (tried on the bar, 12 December 2026). -->
+    <application>
+        <meta-data android:name="ULTRABAR_APP_TYPE" android:value="screensaver" />
+        <meta-data android:name="com.ultrabar.screensaver.protocol" android:value="1" />
+        <meta-data android:name="com.ultrabar.screensaver.activity" android:value="nl.denoronha.deckhand.monitor.MainActivity" />
+        <meta-data android:name="com.ultrabar.screensaver.preview" android:resource="@drawable/screensaver_preview" />
+
+        <activity android:name="nl.denoronha.deckhand.monitor.MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="com.ultrabar.screensaver.action.STOP" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

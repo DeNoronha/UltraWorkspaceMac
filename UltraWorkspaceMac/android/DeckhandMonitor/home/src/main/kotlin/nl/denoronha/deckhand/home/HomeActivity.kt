@@ -134,6 +134,7 @@ class HomeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(buildLayout())
+        PluginService.start(this)       // the launcher starts it too; this covers a bar where Home came up first
         registerReceiver(packages, IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
@@ -238,24 +239,24 @@ class HomeActivity : Activity() {
         addState(intArrayOf(), rounded(TILE))
     }
 
-    /** One app tile: icon over a two-line label, 150 × 230 dp, pressed state, long press opens App info. */
+    /** One app tile: icon over a two-line label, 176 × 236 dp (the icon 148 dp; 112 in a 150 dp tile until Home 1.8), pressed state, long press opens App info. */
     private fun appTile(info: ResolveInfo, labelOverride: String? = null, gap: Boolean = true): View {
         val pm = packageManager
         val label = labelOverride ?: info.loadLabel(pm).toString()
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             background = tileBackground()
-            layoutParams = LinearLayout.LayoutParams(dp(150), dp(230)).apply { if (gap) rightMargin = dp(12) }
+            layoutParams = LinearLayout.LayoutParams(dp(176), dp(236)).apply { if (gap) rightMargin = dp(10) }
             isClickable = true; isFocusable = true
             contentDescription = label
         }
         val pkg = info.activityInfo.packageName
         val page = if (pkg.startsWith(OUR_PREFIX)) pkg.removePrefix(OUR_PREFIX) else null
         // The icon with room around it for a count badge (top right) and the temperature (bottom).
-        val iconBox = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(dp(124), dp(118)) }
+        val iconBox = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(dp(160), dp(152)) }
         val icon = ImageView(this).apply {
             setImageDrawable(if (page == "calendar") calendarIcon(Date()) else info.loadIcon(pm))
-            layoutParams = FrameLayout.LayoutParams(dp(112), dp(112), Gravity.CENTER)
+            layoutParams = FrameLayout.LayoutParams(dp(148), dp(148), Gravity.CENTER)
         }
         val badge = TextView(this).apply {
             setTextColor(Color.WHITE); textSize = 15f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
@@ -276,7 +277,7 @@ class HomeActivity : Activity() {
         tile.addView(TextView(this).apply {
             text = label; setTextColor(INK); textSize = 18f; gravity = Gravity.CENTER
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(8), dp(6), dp(8), 0)
+            setPadding(dp(8), dp(4), dp(8), 0)
         })
         val line = TextView(this).apply {
             setTextColor(INK_DIM); textSize = 15f; gravity = Gravity.CENTER
@@ -307,7 +308,7 @@ class HomeActivity : Activity() {
     private fun populate() {
         val pm = packageManager
         val all = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            .filter { it.activityInfo.packageName != packageName }
+            .filter { it.activityInfo.packageName != packageName && it.activityInfo.packageName != OUR_PREFIX + "screensaver" }   // the screensaver is no app to open
         if (macOrder.isEmpty()) macOrder = getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_ORDER, null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
         // The Mac's order first (the same as Deckhand's Apps list); apps it does not list follow: ours in the built-in
         // order, then the rest by label.
@@ -332,7 +333,7 @@ class HomeActivity : Activity() {
 
     /** Calendar's icon: a page with the weekday on a red band and the day of the month, like a desk calendar. */
     private fun calendarIcon(now: Date): BitmapDrawable {
-        val size = dp(112)
+        val size = dp(148)
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)

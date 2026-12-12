@@ -150,7 +150,7 @@ struct CoreBarPageView: View {
 
     /// The Deckhand apps installed on the bar, in the Apps page's order (every one while the bar's list is not read yet).
     private var installedPages: [String] {
-        AppModel.barAppPages.map(\.page).filter { model.barApps.isEmpty || model.barAppVersion($0) != nil }
+        AppModel.barAppCardPages.filter { model.barApps.isEmpty || model.barAppVersion($0) != nil }
     }
     private func page(ofPackage pkg: String) -> String? {
         pkg.hasPrefix(BarPages.packagePrefix) ? AppModel.barAppPages.map(\.page).first { BarPages.package(for: $0) == pkg } : nil

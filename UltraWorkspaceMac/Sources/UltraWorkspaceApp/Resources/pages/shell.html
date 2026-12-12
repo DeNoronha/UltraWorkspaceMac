@@ -15,6 +15,14 @@ async function poll(){ try{ const r=await fetch(location.pathname.replace(/\/$/,
     document.getElementById('wait').style.display='none'; return true; }catch(e){ if(Date.now()-okAt>8000) document.getElementById('wait').style.display='flex'; return false; } }
 async function loop(){ const ok=await poll(); setTimeout(loop, ok?POLL:2000); }
 function act(p){ return fetch(p,{method:'POST',headers:{'X-Deckhand':'action'}}).catch(()=>{}); }
+// The bar's knob and keys (bar apps 2.7; Deckhand Home's plugin hands them to the app in front). A page that wants
+// them defines onKnob(step) (+1 clockwise, -1 back), onKnobPress() and/or onKey(n) (n = 0, 1, 2). The answer says
+// whether the page used the event; an unused one goes back to the bar, which does what it always did with it.
+function deckhandModule(e){ try{
+    if(e.module==='KNOB_KEY'&&e.action==='rotate'){ if(typeof onKnob!=='function') return false; onKnob(e.value<0?-1:1); return true; }
+    if(e.module==='KNOB_KEY'){ if(typeof onKnobPress!=='function') return false; if(e.down&&!e.repeat) onKnobPress(); return true; }
+    if(e.module==='DOT_KEY'){ if(typeof onKey!=='function') return false; if(e.down&&!e.repeat) onKey(e.key); return true; }
+  }catch(x){} return false; }
 function bg(){ g.fillStyle='#1c2029'; g.fillRect(0,0,1424,280); }
 function txt(s,x,y,size,col,align,weight){ g.fillStyle=col||'#fff'; g.font=(weight||'400')+' '+size+'px -apple-system,Roboto,Helvetica,Arial,sans-serif'; g.textAlign=align||'left'; g.fillText(s,x,y); }
 function rr(x,y,w,h,r,col){ g.fillStyle=col; g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); g.fill(); }

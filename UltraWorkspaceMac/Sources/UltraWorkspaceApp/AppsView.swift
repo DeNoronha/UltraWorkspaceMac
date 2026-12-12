@@ -28,6 +28,7 @@ struct AppsView: View {
         case "chess": return "checkerboard.rectangle"
         case "teams": return "video.bubble"
         case "walk": return "pawprint"
+        case "screensaver": return "moon.zzz"
         case "status": return "exclamationmark.icloud"
         default: return "waveform.path.ecg" }
     }
@@ -68,6 +69,7 @@ struct AppsView: View {
         case "teletekst": return "NOS Teletekst as it looks on television: the news index and its stories, sport and the weather map, in the teletext colours and blocks, two columns at a time, turning by itself."
         case "haven": return "Ships at the ports and terminals you choose, live from AIS: what lies alongside and what is on its way in, with a rough arrival time. Tap a place for its approach."
         case "cask": return "Your whisky collection at auction prices (Whiskystats): what it is worth, against what you paid and a month ago, with each bottle's trend. Tap a bottle for its auctions."
+        case "screensaver": return "The bar's screensaver, made of Deckhand's pages: it shows the pages you choose one after the other while the bar is idle. Choose it under Screensavers after installing; it needs bar launcher 1.0.10."
         default: return ""
         }
     }
@@ -223,6 +225,7 @@ struct AppsView: View {
         let pkg = BarPages.package(for: app.page), hasAPK = AppModel.bundledAPK(app.apk) != nil
         let adbOK = model.adbStatus.wifi == true && !model.adbStatus.unauthorized
         let cardID = AppModel.appCardPrefix + pkg
+        let saver = app.page == AppModel.screensaverPage      // a screensaver has no card on the launcher's page
         Section {
             DetailTitle(title: app.label, version: installed, tag: stale ? ("Update \(AppModel.barAppsVersion)", .update) : (installed != nil ? ("On the bar", .ok) : ("Not installed", .info))) {
                 AppIcon(url: Self.bundledIcon(app.page) ?? model.barAppIconURL(app.page), title: app.label, fallback: Self.barAppIcon(app.page), size: 52)
@@ -231,10 +234,10 @@ struct AppsView: View {
             InstallControls(name: app.label, installed: installed != nil, updateTo: stale ? AppModel.barAppsVersion : nil, busy: busy,
                             canInstall: hasAPK && model.barAppBusy == nil,
                             note: !hasAPK ? "This build has no copy of the app." : (installed == nil && !adbOK ? "Installs over the debug bridge (Settings → Debug Bridge)." : nil),
-                            install: { setCard(cardID, true); model.installBarApp(app.page) },
-                            remove: { setCard(cardID, false); model.uninstallBarApp(app.page) })
+                            install: { if !saver { setCard(cardID, true) }; model.installBarApp(app.page) },
+                            remove: { if !saver { setCard(cardID, false) }; model.uninstallBarApp(app.page) })
         }
-        if installed != nil { cardSection(cardID, known: model.coreCard(cardID) != nil) }
+        if installed != nil && !saver { cardSection(cardID, known: model.coreCard(cardID) != nil) }
         appSettings(app.page)
         AppDetailsSection(package: pkg)
     }
@@ -268,6 +271,8 @@ struct AppsView: View {
             SchipholSettings()
         case "teletekst":
             TeletekstSettings()
+        case "screensaver":
+            ScreensaverAppSettings()
         case "seo":
             SeoSettings(feed: model.barPages.seo)
         case "portfolio":

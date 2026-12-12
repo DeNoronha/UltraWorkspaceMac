@@ -68,11 +68,14 @@ let flavors: [Flavor] = [
     Flavor(name: "teams", top: "6366f1", bottom: "1e1b4b", glyphColor: "ffffff", glyph: .fluent("telephone_receiver_3d.png")),
     Flavor(name: "walk", top: "84cc16", bottom: "14532d", glyphColor: "ffffff", glyph: .fluent("paw_prints_3d.png")),
     // Deckhand Home is its own Gradle module (home/), not a flavor of the kiosk app.
+    Flavor(name: "screensaver", top: "5b4bc4", bottom: "17123f", glyphColor: "ffffff", glyph: .fluent("crescent_moon_3d.png")),
     Flavor(name: "home", resDir: "home/src/main/res", top: "4b5a78", bottom: "1c2436", glyphColor: "ffffff", glyph: .house),
 ]
 
-// density name -> scale factor (mdpi = 1 px per dp)
-let densities: [(String, CGFloat)] = [("mdpi", 1), ("hdpi", 1.5), ("xhdpi", 2), ("xxhdpi", 3), ("xxxhdpi", 4)]
+// density name -> scale factor (mdpi = 1 px per dp). The CoreBar is an mdpi screen (160 dpi) and its launcher draws
+// an app's icon about 260 px wide on a page card, so the mdpi files are written at the xxxhdpi size: at 1 px per dp
+// the cards and Deckhand Home showed a 108 px picture blown up and blurred.
+let densities: [(String, CGFloat)] = [("mdpi", 4), ("hdpi", 1.5), ("xhdpi", 2), ("xxhdpi", 3), ("xxxhdpi", 4)]
 
 let adaptiveDp: CGFloat = 108   // adaptive icon canvas
 let safeDp: CGFloat = 72        // content must stay inside the central 72 dp (66 dp circle is the official mask)
@@ -344,6 +347,25 @@ for flavor in flavors {
     """
     try! FileManager.default.createDirectory(atPath: "\(flavorRes)/values", withIntermediateDirectories: true)
     try! colorsXml.write(toFile: "\(flavorRes)/values/ic_launcher_background.xml", atomically: true, encoding: .utf8)
+    // The picture the bar shows for the app in its list of screensavers (480 × 236, the size the vendor's screensaver
+    // guide asks for): the icon's gradient with the glyph in the middle. Only Deckhand Screensaver is one.
+    if flavor.name == "screensaver" {
+        let w = 480, h = 236
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        rep.size = NSSize(width: w, height: h)
+        let ctx = NSGraphicsContext(bitmapImageRep: rep)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        let cg = ctx.cgContext
+        cg.interpolationQuality = .high
+        let full = CGRect(x: 0, y: 0, width: w, height: h)
+        drawBackground(flavor, clip: CGPath(rect: full, transform: nil), span: full, cg)
+        let g: CGFloat = 150
+        drawGlyph(flavor, in: CGRect(x: (CGFloat(w) - g) / 2, y: (CGFloat(h) - g) / 2, width: g, height: g), cg)
+        NSGraphicsContext.restoreGraphicsState()
+        writePNG(rep, to: "\(flavorRes)/drawable-nodpi/screensaver_preview.png")
+    }
     writePNG(composed(flavor, px: 216), to: "\(previewDir)/\(flavor.name).png")
     writePNG(composed(flavor, px: 240), to: "\(previewDir)/\(flavor.name)-240.png")
     print("\(flavor.name): icons written")

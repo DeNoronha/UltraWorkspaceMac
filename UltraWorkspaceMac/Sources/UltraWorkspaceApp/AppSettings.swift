@@ -117,6 +117,10 @@ final class AppSettings: ObservableObject {
     @Published var barCycleMinutes: Int = 3 { didSet { save() } }
     /// The bar apps (page ids) in the cycle; empty = every Deckhand app on the bar.
     @Published var barCyclePages: [String] = [] { didSet { save() } }
+    /// Apps → Screensaver: the pages Deckhand Screensaver shows (empty = `AppModel.screensaverDefaultPages`) and the
+    /// seconds each stays.
+    @Published var screensaverPages: [String] = [] { didSet { save() } }
+    @Published var screensaverSeconds: Int = 60 { didSet { save() } }
     static let defaultCoreCards = ["TIME", "WORLD_TIME", "CPU", "MEMORY"]
     /// The 1424-px strip shows this many single cards without scrolling (the clock card takes two slots) — counted on the bar 2026-11-04.
     static let coreCardsThatFit = 5
@@ -215,6 +219,8 @@ final class AppSettings: ObservableObject {
         var barCycle: Bool? = nil
         var barCycleMinutes: Int? = nil
         var barCyclePages: [String]? = nil
+        var screensaverPages: [String]? = nil
+        var screensaverSeconds: Int? = nil
     }
 
     // MARK: VivoCube cards (ordered, max 6)
@@ -329,6 +335,8 @@ final class AppSettings: ObservableObject {
             barCycle = p.barCycle ?? false
             barCycleMinutes = BarCycle.intervals.contains(p.barCycleMinutes ?? 0) ? p.barCycleMinutes! : 3
             barCyclePages = p.barCyclePages ?? []
+            screensaverPages = (p.screensaverPages ?? []).filter { AppModel.barAppCardPages.contains($0) }
+            screensaverSeconds = AppModel.screensaverIntervals.contains(p.screensaverSeconds ?? 0) ? p.screensaverSeconds! : 60
             trafficWindow = [1, 10, 60].contains(p.trafficWindow ?? 0) ? p.trafficWindow! : 10
         }
         if let storedKey { accuWeatherKey = storedKey }
@@ -345,7 +353,7 @@ final class AppSettings: ObservableObject {
                           dateStyle: dateStyle, dateShowWeekday: dateShowWeekday, dateShowYear: dateShowYear,
                           cryptoCoins: cryptoCoins, cryptoCurrency: cryptoCurrency, calendarIDs: calendarIDs,
                           claudePlan: claudePlan, claudeDailyBudget: claudeDailyBudget, claudeNotifyWaiting: claudeNotifyWaiting, presenceWake: presenceWake, presenceSleepMinutes: presenceSleepMinutes, barFirewall: barFirewall,
-                          flightsRadiusKm: flightsRadiusKm, newsSource: newsSource, earthMinMag: earthMinMag, earthCenter: earthCenter, seoURL: seoURL, portfolioCurrency: portfolioCurrency, portfolioMinValue: portfolioMinValue, statusServices: statusServices, actionsDays: actionsDays, actionsForks: actionsForks, jiraSite: jiraSite, jiraBoard: jiraBoard, jiraOnlyMine: jiraOnlyMine, booksHide: booksHide, trafficWindow: trafficWindow, routerAddress: routerAddress, routerHTTPS: routerHTTPS, chessUser: chessUser, chessPuzzle: chessPuzzle, teamsContacts: teamsContacts, teamsCalendars: teamsCalendars, teamsAllMeetings: teamsAllMeetings, walkDog: walkDog, walkHours: walkHours, walkMinutes: walkMinutes, walkFrom: walkFrom, walkTo: walkTo, walkWeather: walkWeather, walkCalendars: walkCalendars, barCycle: barCycle, barCycleMinutes: barCycleMinutes, barCyclePages: barCyclePages)
+                          flightsRadiusKm: flightsRadiusKm, newsSource: newsSource, earthMinMag: earthMinMag, earthCenter: earthCenter, seoURL: seoURL, portfolioCurrency: portfolioCurrency, portfolioMinValue: portfolioMinValue, statusServices: statusServices, actionsDays: actionsDays, actionsForks: actionsForks, jiraSite: jiraSite, jiraBoard: jiraBoard, jiraOnlyMine: jiraOnlyMine, booksHide: booksHide, trafficWindow: trafficWindow, routerAddress: routerAddress, routerHTTPS: routerHTTPS, chessUser: chessUser, chessPuzzle: chessPuzzle, teamsContacts: teamsContacts, teamsCalendars: teamsCalendars, teamsAllMeetings: teamsAllMeetings, walkDog: walkDog, walkHours: walkHours, walkMinutes: walkMinutes, walkFrom: walkFrom, walkTo: walkTo, walkWeather: walkWeather, walkCalendars: walkCalendars, barCycle: barCycle, barCycleMinutes: barCycleMinutes, barCyclePages: barCyclePages, screensaverPages: screensaverPages, screensaverSeconds: screensaverSeconds)
         // Holds the manual location: user-only from the moment it exists (Store.writePrivate).
         guard let data = try? JSONEncoder().encode(p), Store.writePrivate(data, to: url) else {
             NSLog("Deckhand: settings.json could not be saved"); return

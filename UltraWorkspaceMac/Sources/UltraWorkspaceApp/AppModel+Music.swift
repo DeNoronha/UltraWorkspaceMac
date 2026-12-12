@@ -5,10 +5,21 @@ import UltraBarKit
 @MainActor
 extension AppModel {
     // Transport
-    func musicPlayPause() { AppleMusic.playPause(); refreshNowPlaying() }
-    func musicNext() { AppleMusic.next(); refreshNowPlaying() }
-    func musicPrevious() { AppleMusic.previous(); refreshNowPlaying() }
-    func musicVolume(_ delta: Int) { AppleMusic.adjustVolume(by: delta) }
+    // While Music is open the commands go to Music (Apple Events); otherwise they are the keyboard's media keys, which
+    // reach whatever plays on the Mac (Spotify, a browser…). Until 0.7.4 they went to Music only, so with another
+    // player the buttons on the bar did nothing.
+    func musicPlayPause() { transport(.play, AppleMusic.playPause) }
+    func musicNext() { transport(.next, AppleMusic.next) }
+    func musicPrevious() { transport(.previous, AppleMusic.previous) }
+
+    private func transport(_ key: MediaKeys.Key, _ music: () -> Void) {
+        if AppleMusic.isRunning { music(); refreshNowPlaying(); return }
+        if MediaKeys.press(key) { return }
+        MediaKeys.askOnce()
+        say("Music is not open, and Deckhand may not press the Mac's media keys yet: allow Deckhand under System Settings → Privacy & Security → Accessibility to control other players.")
+    }
+    /// Music's own volume; with Music closed there is nothing to turn (the Mac's volume is left alone).
+    func musicVolume(_ delta: Int) { if AppleMusic.isRunning { AppleMusic.adjustVolume(by: delta) } }
 
     func refreshNowPlaying() {
         update(\.nowPlaying, AppleMusic.nowPlaying())

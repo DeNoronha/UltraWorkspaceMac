@@ -9,8 +9,8 @@ android {
     defaultConfig {
         minSdk = 29
         targetSdk = 34
-        versionCode = 17
-        versionName = "2.6"
+        versionCode = 18
+        versionName = "2.7"
     }
 
     buildFeatures {
@@ -60,6 +60,8 @@ android {
             Triple("chess", "nl.denoronha.deckhand.chess", "Chess"),
             Triple("teams", "nl.denoronha.deckhand.teams", "Teams"),
             Triple("walk", "nl.denoronha.deckhand.walk", "Walk"),
+            // Not a page of its own: the bar's screensaver, showing the pages Deckhand names (src/screensaver).
+            Triple("screensaver", "nl.denoronha.deckhand.screensaver", "Deckhand Screensaver"),
         )
         // These fetch their own data on the bar (1.9): page and feeds in the APK, only config.json from the Mac.
         val onBar = setOf("flights", "crypto", "weather", "sky", "news", "verse", "tide", "teletekst", "earth", "status")

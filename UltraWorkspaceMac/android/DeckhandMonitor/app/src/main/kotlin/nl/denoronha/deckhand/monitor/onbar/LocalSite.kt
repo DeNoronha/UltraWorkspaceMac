@@ -104,7 +104,7 @@ internal class LocalSite(private val ctx: Context, private val page: String, pri
             method == "GET" && parts == listOf(page, "data.json") && page != "monitor" -> true
             method == "GET" && page == "monitor" && parts == listOf("monitor", "stats.json") -> true
             method == "GET" && page == "music" && parts == listOf("music", "art.jpg") -> true
-            method == "POST" && page == "music" && parts.size == 3 && parts[1] == "cmd" && parts[2] in setOf("play", "next", "previous") -> true
+            method == "POST" && page == "music" && parts.size == 3 && parts[1] == "cmd" && parts[2] in setOf("play", "next", "previous", "louder", "softer") -> true
             method == "POST" && page == "tasks" && parts.size == 3 && parts[1] == "done" && parts[2].matches(Regex("^[0-9a-fA-F-]{36}$")) -> true
             method == "POST" && page == "climate" && parts.size == 4 && parts[1] == "heat" && parts[2].matches(Regex("^[0-9]{2}(\\.5)?$")) && parts[3] in setOf("30", "60", "120", "240", "next") -> true
             method == "POST" && page == "climate" && parts == listOf("climate", "schedule") -> true

@@ -249,7 +249,7 @@ enum Snapshots {
             let v = AppModel.barAppsVersion
             var apps: [CoreBarSession.AppInfo] = AppModel.barAppPages.enumerated().compactMap { i, p in
                 // Most Deckhand apps installed at the current version, one a version behind, two not installed.
-                guard !["teletekst", "verse"].contains(p.page) else { return nil }
+                guard !["teletekst", "verse", AppModel.screensaverPage].contains(p.page) else { return nil }
                 return Self.app(BarPages.package(for: p.page), p.label, p.page == "tide" ? "2.2" : v)
             }
             apps += [Self.app("com.ultrabar.calculator", "Calculator", "1.0.4"), Self.app("com.ultrabar.worldclock", "World Clock", "1.2.0"),

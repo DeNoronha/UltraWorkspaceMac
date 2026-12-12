@@ -2,8 +2,10 @@ package nl.denoronha.deckhand.monitor
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -67,12 +69,55 @@ class MainActivity : Activity() {
         private const val RETRY_DELAY_MS = 5_000L
         private const val LONG_PRESS_MS = 700L
         private const val CONFIG_EVERY_MS = 300_000L    // on-bar flavors: config.json from the Mac at most every 5 min
+        /** The bar asks its screensaver to go away with this action (the vendor's screensaver guide). */
+        private const val SAVER_STOP = "com.ultrabar.screensaver.action.STOP"
+        /** A knob or key event of the bar's modules, sent by Deckhand Home's plugin to the app in front (2.7). Only a
+         *  sender holding [MODULE_PERMISSION] is heard: Home defines it with protection level "signature". */
+        private const val MODULE_EVENT = "nl.denoronha.deckhand.MODULE"
+        private const val MODULE_PERMISSION = "nl.denoronha.deckhand.permission.MODULE"
     }
 
     private lateinit var web: WebView
     private val main = Handler(Looper.getMainLooper())
-    private val site by lazy { LocalSite(applicationContext, BuildConfig.PAGE, BuildConfig.TITLE) }
-    private val pageUrl = LocalSite.ORIGIN + "/" + BuildConfig.PAGE
+    /** The page on screen: the flavor's own, except in Deckhand Screensaver, which shows other apps' pages in turn. */
+    @Volatile private var page = BuildConfig.PAGE
+    @Volatile private var siteNow: LocalSite? = null
+    private val site: LocalSite get() = siteNow ?: LocalSite(applicationContext, page, BuildConfig.TITLE).also { siteNow = it }
+    private val pageUrl get() = LocalSite.ORIGIN + "/" + page
+
+    // ---- Deckhand Screensaver (2.7) ----------------------------------------------------------------
+
+    private val saver = BuildConfig.PAGE == "screensaver"
+    private var saverPages: List<String> = emptyList()
+    private var saverEveryMs = 60_000L
+
+    /** Which pages to show and for how long: `apps.screensaver` of the settings Deckhand pushed (`{"pages":[…],
+     *  "seconds":60}`), only pages this app carries. Nothing pushed yet: three that need no Mac. */
+    private fun readSaverPlan() {
+        val o = try { JSONObject(BarConfig.stored(this)).optJSONObject("apps")?.optJSONObject("screensaver") } catch (_: Exception) { null }
+        val carried = (assets.list("") ?: emptyArray()).filter { it.endsWith(".js") }.map { it.removeSuffix(".js") }.toSet() + "monitor"
+        val asked = o?.optJSONArray("pages")?.let { a -> (0 until minOf(a.length(), 60)).map { a.optString(it) } }.orEmpty().filter { it in carried }
+        saverPages = asked.ifEmpty { listOf("weather", "sky", "verse") }
+        saverEveryMs = (o?.optInt("seconds", 60) ?: 60).coerceIn(10, 3600) * 1000L
+    }
+
+    /** Put [next] on screen, with the Mac's address and the settings the page before it had. */
+    private fun showPage(next: String) {
+        if (next == page && siteNow != null) return
+        val old = siteNow
+        page = next
+        siteNow = LocalSite(applicationContext, next, BuildConfig.TITLE).also { it.macBase = old?.macBase; it.liveConfig = old?.liveConfig }
+        web.loadUrl(pageUrl)
+    }
+
+    private val saverTurn = object : Runnable {
+        override fun run() {
+            readSaverPlan()                                   // follows a change in Deckhand at the next turn
+            val i = saverPages.indexOf(page)
+            showPage(saverPages[(i + 1) % saverPages.size])
+            main.postDelayed(this, saverEveryMs)
+        }
+    }
 
     private var beacon: BeaconListener? = null
     private var multicastLock: WifiManager.MulticastLock? = null
@@ -86,6 +131,8 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A late STOP for a screensaver that already left would otherwise start the app.
+        if (intent?.action == SAVER_STOP) { stopped = true; finish(); return }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         web = WebView(this).apply {
@@ -110,6 +157,7 @@ class MainActivity : Activity() {
         }
         setContentView(web)
 
+        if (saver) { readSaverPlan(); page = saverPages[0] }
         site.macBase = (MacLink.base(this) ?: prefs().getString(PREF_BASE, null))?.takeIf { isLanHttpUrl(it) }
         prefs().edit().remove("macBase").apply()
         baseFromIntent(intent)
@@ -118,7 +166,31 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        if (intent?.action == SAVER_STOP) { finish(); return }
         baseFromIntent(intent)
+    }
+
+    /** True when the activity was only started to be told to stop: nothing was built. */
+    private var stopped = false
+
+    /** Knob and key events for the page, while it is in front. The page answers whether it used the event
+     *  (`deckhandModule` in shell.html); Home reads that as the result and otherwise leaves the event to the bar. */
+    private val moduleEvents = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val e = JSONObject()
+                .put("module", intent.getStringExtra("module") ?: return)
+                .put("action", intent.getStringExtra("action") ?: "")
+                .put("value", intent.getIntExtra("value", 0))
+                .put("key", intent.getIntExtra("key", -1))
+                .put("down", intent.getBooleanExtra("down", false))
+                .put("repeat", intent.getIntExtra("repeat", 0) > 0)
+            if (!isOrderedBroadcast) { web.evaluateJavascript("window.deckhandModule&&deckhandModule($e)", null); return }
+            val pending = goAsync()
+            web.evaluateJavascript("!!(window.deckhandModule&&deckhandModule($e))") { used ->
+                pending.resultCode = if (used == "true") 1 else 0
+                pending.finish()
+            }
+        }
     }
 
     /** The `url` extra (adb testing): a Deckhand address on the LAN, e.g. http://192.168.50.207:7432 or any page URL on it. */
@@ -129,13 +201,19 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (stopped) return
         hideSystemBars()
         acquireMulticastLock()
         startBeaconListener()
         web.onResume()
+        registerReceiver(moduleEvents, IntentFilter(MODULE_EVENT), MODULE_PERMISSION, main)
+        if (saver) { main.removeCallbacks(saverTurn); main.postDelayed(saverTurn, saverEveryMs) }
     }
 
     override fun onPause() {
+        if (stopped) { super.onPause(); return }
+        try { unregisterReceiver(moduleEvents) } catch (_: Exception) {}
+        main.removeCallbacks(saverTurn)
         main.removeCallbacks(reload)
         main.removeCallbacks(longPressFinish)
         stopBeaconListener()
@@ -145,6 +223,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (stopped) { super.onDestroy(); return }
         main.removeCallbacksAndMessages(null)
         (web.parent as? ViewGroup)?.removeView(web)
         web.stopLoading()
@@ -154,7 +233,7 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus && !stopped) hideSystemBars()
     }
 
     @Deprecated("Deprecated in Java")
@@ -186,7 +265,7 @@ class MainActivity : Activity() {
             site.macBase = base
             prefs().edit().putString(PREF_BASE, base).apply()
         }
-        if (BuildConfig.ON_BAR) fetchConfig(base)
+        if (BuildConfig.ON_BAR || saver) fetchConfig(base)
     }
 
     /** On-bar flavors: Deckhand's settings document, at most every 5 min (the adb push is the fast path). Used in

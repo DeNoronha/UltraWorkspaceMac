@@ -1,5 +1,7 @@
 const POLL=60000; let start=0, tick=Math.floor(Date.now()/15000);   // tick starts "now", so the page opens on headline 1
 function wrapText(s,max){ const words=(s||'').split(' '), lines=[]; let cur=''; for(const w of words){ const t=cur?cur+' '+w:w; if(t.length>max&&cur){ lines.push(cur); cur=w; } else cur=t; } if(cur) lines.push(cur); return lines; }
+// The bar's knob leafs through the headlines, four at a time; the automatic turn then waits a full 15 s again.
+function onKnob(step){ const n=((D&&D.items)||[]).length; if(!n) return; start=((start+step*4)%n+n)%n; start-=start%4; tick=Math.floor(Date.now()/15000); }
 function render(d){
   const items=d.items||[]; if(!items.length){ txt(d.error||'Loading '+(d.source||'headlines')+'…',40,150,22,'#8b94a6'); return; }
   const t=Math.floor(Date.now()/15000); if(t!==tick){ tick=t; start=(start+4)%items.length; }

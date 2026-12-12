@@ -81,7 +81,17 @@ extension AppModel {
         ("connection", "Connection", "DeckhandConnection"),
         ("chess", "Chess", "DeckhandChess"),
         ("teams", "Teams", "DeckhandTeams"),
-        ("walk", "Walk", "DeckhandWalk")]
+        ("walk", "Walk", "DeckhandWalk"),
+        (screensaverPage, "Screensaver", "DeckhandScreensaver")]
+    /// Deckhand Screensaver (bar apps 2.7): not a page of its own but the bar's screensaver, showing other apps' pages
+    /// in turn. The bar's launcher lists it under screensavers and never as an app card, so it has no card and is not
+    /// in the cycle.
+    nonisolated static let screensaverPage = "screensaver"
+    /// The pages that are apps of their own (everything but the screensaver).
+    static var barAppCardPages: [String] { barAppPages.map(\.page).filter { $0 != screensaverPage } }
+    /// What the screensaver shows while nothing is chosen (the same three the app falls back to: they need no Mac).
+    static let screensaverDefaultPages = ["weather", "sky", "verse"]
+    static let screensaverIntervals = [30, 60, 120, 300, 600]
 
     /// APKs shipped inside Deckhand.app (packaging/make-app.sh copies dist/bar-apps) or next to the dev build.
     static func bundledAPK(_ name: String) -> URL? {
@@ -92,7 +102,7 @@ extension AppModel {
 
     func barAppVersion(_ page: String) -> String? { barApps.first { $0.packageName == BarPages.package(for: page) }?.versionName }
     /// Version of the APKs shipped with this build — keep in step with android/DeckhandMonitor/app/build.gradle.kts.
-    nonisolated static let barAppsVersion = "2.6"
+    nonisolated static let barAppsVersion = "2.7"
     /// The bar's copy is older than the one shipped with Deckhand.
     func barAppNeedsUpdate(_ page: String) -> Bool {
         guard let v = barAppVersion(page) else { return false }

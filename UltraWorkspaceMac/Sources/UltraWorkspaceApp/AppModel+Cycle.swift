@@ -13,7 +13,7 @@ extension AppModel {
     /// on the bar.
     func barCyclePackages(settings: AppSettings) -> [String] {
         let chosen = Set(settings.barCyclePages)
-        return Self.barAppPages.map(\.page)
+        return Self.barAppCardPages
             .filter { chosen.isEmpty || chosen.contains($0) }
             .filter { barApps.isEmpty || barAppVersion($0) != nil }
             .map { BarPages.package(for: $0) }

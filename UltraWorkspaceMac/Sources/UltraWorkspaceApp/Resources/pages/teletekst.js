@@ -54,6 +54,7 @@ function draw(q,cells,a,b,x,y,w,h){
     } }
 }
 function turn(by){ const ps=(D&&D.pages)||[]; if(!ps.length) return; let i=ps.findIndex(p=>p.id===cur); i=(((i<0?0:i)+by)%ps.length+ps.length)%ps.length; cur=ps[i].id; shownAt=Date.now(); }
+function onKnob(step){ turn(step); }   // the bar's knob leafs through the pages
 c.addEventListener('click',e=>{ const r=c.getBoundingClientRect(); turn((e.clientX-r.left)/r.width<0.5?-1:1); });
 function tt(s,x,y,size,col,align){ g.font='700 '+size+'px '+MONO; g.fillStyle=col; g.textAlign=align||'center'; g.textBaseline='alphabetic'; g.fillText(s,x,y); }
 function render(d){

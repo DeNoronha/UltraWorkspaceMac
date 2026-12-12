@@ -327,7 +327,7 @@ final class BarPages {
     ///     {"v":2, "location":{"lat","lon","place"}, "units":{"metric","clock24h"},
     ///      "apps":{"flights":{"radiusKm"}, "crypto":{"coins":[…],"currency"}, "news":{"source"}, "weather":{}, "sky":{}, "verse":{},
     ///              "tide":{"stations":[{"code","name","tide"}…]}, "teletekst":{"pages":[{"page","stories"}…],"interval"}, "earth":{"minMag","center"},
-    ///              "status":{"services":[id…]}}}
+    ///              "status":{"services":[id…]}, "screensaver":{"pages":[page…],"seconds"}}}
     ///
     /// An app section may carry its own `location` to override the shared one. Deckhand pushes the document to the
     /// on-bar apps over the debug bridge whenever it changes (`am broadcast … --es config64`, accepted only from the
@@ -346,6 +346,9 @@ final class BarPages {
                 "teletekst": TeletekstPages.configSection(),   // the pages from teletekst.json (Apps → Teletekst)
                 "earth": ["minMag": settings.earthMinMag, "center": settings.earthCenter],
                 "status": ["services": CloudStatus.sanitize(settings.statusServices)],   // Apps → Cloud Status
+                // Apps → Screensaver: the pages Deckhand Screensaver shows in turn, and for how long each.
+                "screensaver": ["pages": settings.screensaverPages.isEmpty ? AppModel.screensaverDefaultPages : settings.screensaverPages,
+                                "seconds": settings.screensaverSeconds],
             ] as [String: Any],
         ]
         if let l = location { doc["location"] = ["lat": (l.lat * 1000).rounded() / 1000, "lon": (l.lon * 1000).rounded() / 1000, "place": l.name] }
@@ -398,7 +401,7 @@ final class BarPages {
     /// Every Deckhand package on the bar that takes the config broadcast: the on-bar apps (settings), the Mac apps and
     /// Monitor (address and key), and Deckhand Home (address and key).
     nonisolated static var configReceivers: [String] {
-        (onBar.union(macPages).union(["monitor"])).sorted().map { package(for: $0) } + ["nl.denoronha.deckhand.home"]
+        (onBar.union(macPages).union(["monitor", AppModel.screensaverPage])).sorted().map { package(for: $0) } + ["nl.denoronha.deckhand.home"]
     }
 
     /// `am broadcast` of the document to each Deckhand app (base64, so no shell quoting), a few apps per shell
@@ -500,7 +503,11 @@ final class BarPages {
         }
         if page == "music", parts.count == 3, parts[1] == "cmd" {
             DispatchQueue.main.async {
-                switch parts[2] { case "play": model.musicPlayPause(); case "next": model.musicNext(); case "previous": model.musicPrevious(); default: break }
+                switch parts[2] {
+                case "play": model.musicPlayPause(); case "next": model.musicNext(); case "previous": model.musicPrevious()
+                case "louder": model.musicVolume(4); case "softer": model.musicVolume(-4)   // the bar's knob, one step
+                default: break
+                }
             }
             return .json(["ok": true])
         }
@@ -654,7 +661,7 @@ final class BarPages {
     /// The order of Deckhand Home's tiles, the same as Deckhand's Apps list: Deckhand's apps in their fixed order, then the
     /// marketplace apps on the bar, then the firmware's own apps (each by name). Home keeps Settings and UltraBar last itself.
     func homeOrder() -> [String] {
-        var order = AppModel.barAppPages.map { BarPages.package(for: $0.page) }
+        var order = AppModel.barAppCardPages.map { BarPages.package(for: $0) }
         guard let model else { return order }
         let others = model.barApps.filter { !$0.isScreensaver && !$0.packageName.hasPrefix(BarPages.packagePrefix) && !model.turnedOffApps.contains($0.packageName) }
         let byName: (CoreBarSession.AppInfo, CoreBarSession.AppInfo) -> Bool = { $0.appName.lowercased() < $1.appName.lowercased() }
