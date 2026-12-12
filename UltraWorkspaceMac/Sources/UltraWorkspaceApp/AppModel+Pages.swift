@@ -40,7 +40,7 @@ extension AppModel {
             do {
                 let pages = try await session.listPages()
                 self.corebarPages = pages
-                if let apps = try? await session.listApps() { self.barApps = apps }
+                if let apps = await self.readBarApps(session) { self.barApps = apps }
                 WireLog.shared.event("pages: " + pages.map { "\($0.name) [\($0.id)]" }.joined(separator: ", "))
             } catch { self.say("The bar did not answer when asked for its pages: \(FriendlyError.text(error))") }
         }

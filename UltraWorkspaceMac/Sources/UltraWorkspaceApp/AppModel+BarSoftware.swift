@@ -89,6 +89,10 @@ extension AppModel {
                     done.append("\(info.package == VendorRelease.launcherPackage ? "launcher" : "bridge") \(info.versionName)")
                 }
                 say("Bar: \(done.joined(separator: " and ")) installed.")
+                // After an install in place the launcher can come up without its module bus (seen with 1.0.10 on
+                // 2026-12-12: no SenseCube readings, property reads fail) until it is started once more.
+                barSoftwareBusy = "Restarting the bar's launcher…"
+                _ = await restartBarLauncher(reason: "new bar software")
             } catch {
                 st.message = FriendlyError.text(error)
                 say("Bar software update stopped: \(st.message!)")

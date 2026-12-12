@@ -3,6 +3,26 @@ import UltraBarKit
 
 /// Apps page: the vendor marketplace (install / update) and the apps on the bar (uninstall).
 extension AppModel {
+    /// The apps on the bar: from the launcher (names, icons, which may have a card), or, when it does not answer the
+    /// request, from Android's package manager over the debug bridge (names of Deckhand's own apps, no icons from the
+    /// bar). nil when neither can be read: what is shown stays as it was.
+    func readBarApps(_ session: CoreBarSession) async -> [CoreBarSession.AppInfo]? {
+        do { return try await session.listApps() } catch {
+            guard let adb = AdbBridge.find(), let ip = ipForSelected() else { return nil }
+            let bridge = AdbBridge(path: adb, ip: ip)
+            guard await bridge.connect() else { return nil }
+            let dump = await bridge.shell("dumpsys package packages | grep -E '^  Package \\[|^    versionName='")
+            let system = await bridge.shell("pm list packages -s")
+            var labels = Dictionary(uniqueKeysWithValues: Self.barAppPages.map { (BarPages.package(for: $0.page), $0.label) })
+            labels[Self.homePackage] = "Deckhand Home"
+            for a in storeApps + storeScreensavers { labels[a.package] = a.name }
+            let list = CoreBarSession.appsFromPackageManager(dump: dump, system: system, labels: labels)
+            guard !list.isEmpty else { return nil }
+            WireLog.shared.event("apps: the launcher did not answer APP_LIST (\(FriendlyError.text(error))); \(list.count) apps read over the debug bridge")
+            return list
+        }
+    }
+
     func refreshAppStore() {
         guard let bar = selectedCoreBar, let session = session(for: bar) else { return }
         Task {
@@ -12,7 +32,7 @@ extension AppModel {
                 self.appStoreError = nil
                 do { self.storeScreensavers = try await BarAppStore.fetch(appType: BarAppStore.screensaversType) }
                 catch { self.appStoreError = "The screensaver catalogue did not answer: \(error.localizedDescription)" }
-                if let list = try? await session.listApps() { self.barApps = list }
+                if let list = await readBarApps(session) { self.barApps = list }
                 self.refreshTurnedOffApps()
                 if let c = try? await session.readScreensaver() { self.screensaver = c }
                 for a in apps + self.storeScreensavers { if let st = try? await session.appStatus(package: a.package) { self.appStatus[a.package] = st } }
@@ -94,7 +114,7 @@ extension AppModel {
             }
             if let st = appStatus[package], st.installed, st.versionCode >= want {
                 say("Bar: \(name) installed (\(st.versionName)).")
-                if let list = try? await session.listApps() { barApps = list }
+                if let list = await readBarApps(session) { barApps = list }
                 return true
             }
             if let st = appStatus[package], let store, st.installed, st.versionCode == before, before > 0 {
@@ -117,7 +137,7 @@ extension AppModel {
             do {
                 let ok = try await session.uninstallApp(package: package)
                 if let st = try? await session.appStatus(package: package) { self.appStatus[package] = st }
-                if let list = try? await session.listApps() { self.barApps = list }
+                if let list = await readBarApps(session) { self.barApps = list }
                 say(ok ? "Bar: \(name) removed." : "Bar: could not remove \(name).")
                 if ok { self.appStoreError = nil } else { self.appStoreError = "The bar refused to remove \(name)." }
             } catch { self.appStoreError = "Uninstall failed: \(FriendlyError.text(error))" }
@@ -204,7 +224,7 @@ extension AppModel {
             } else {
                 say("The bar did not \(on ? "turn on" : "turn off") \(name): \(out.trimmingCharacters(in: .whitespacesAndNewlines))")
             }
-            if let session = selectedCoreBar.flatMap(session(for:)), let list = try? await session.listApps() { barApps = list }
+            if let session = selectedCoreBar.flatMap(session(for:)), let list = await readBarApps(session) { barApps = list }
             refreshTurnedOffApps()
         }
     }

@@ -576,6 +576,39 @@ public struct CoreBarSession: Sendable {
         public let packageName: String, appName: String, versionName: String
         public let systemApp: Bool, allowProfile: Bool, isScreensaver: Bool
         public let port: Int?, sessionToken: String?, iconUrl: String?
+        public init(packageName: String, appName: String, versionName: String, systemApp: Bool = false, allowProfile: Bool = true,
+                    isScreensaver: Bool = false, port: Int? = nil, sessionToken: String? = nil, iconUrl: String? = nil) {
+            self.packageName = packageName; self.appName = appName; self.versionName = versionName
+            self.systemApp = systemApp; self.allowProfile = allowProfile; self.isScreensaver = isScreensaver
+            self.port = port; self.sessionToken = sessionToken; self.iconUrl = iconUrl
+        }
+    }
+
+    /// The bar's apps as Android's package manager lists them, for when the launcher does not answer APP_LIST (30740):
+    /// launcher 1.0.10 answered "act error" to it on 2026-12-12. `dump` is `dumpsys package packages` reduced to its
+    /// `Package [name]` and `versionName=` lines, `system` is `pm list packages -s`. Kept: every app that was installed
+    /// later, and the firmware's own `com.ultrabar.*` apps except the launcher, the bridge and the keyboard. Names
+    /// come from `labels` (package to name) or from the package name; a package named `….screensaver` is a screensaver.
+    public static func appsFromPackageManager(dump: String, system: String, labels: [String: String] = [:]) -> [AppInfo] {
+        let systemSet = Set(system.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "package:", with: "") })
+        let hidden: Set<String> = ["com.ultrabar.launch", "com.ultrabar.hub", "com.ultrabar.inputmethod"]
+        var out: [AppInfo] = [], current: String?
+        for raw in dump.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("Package ["), let end = line.firstIndex(of: "]") {
+                current = String(line[line.index(line.startIndex, offsetBy: 9)..<end])
+            } else if line.hasPrefix("versionName="), let pkg = current {
+                current = nil
+                let sys = systemSet.contains(pkg)
+                guard !hidden.contains(pkg), !sys || pkg.hasPrefix("com.ultrabar.") else { continue }
+                let last = pkg.split(separator: ".").last.map(String.init) ?? pkg
+                let saver = last == "screensaver"
+                let fallback = saver ? (pkg.split(separator: ".").dropLast().last.map(String.init) ?? pkg) : last
+                out.append(AppInfo(packageName: pkg, appName: labels[pkg] ?? fallback.prefix(1).uppercased() + fallback.dropFirst(),
+                                   versionName: String(line.dropFirst("versionName=".count)), systemApp: sys, allowProfile: !saver, isScreensaver: saver))
+            }
+        }
+        return out.sorted { $0.appName.localizedCaseInsensitiveCompare($1.appName) == .orderedAscending }
     }
 
     /// Installed apps. Uses GET_COREBAR_CONFIG (30740) `{type:"APP_LIST", value:"ALL"}` — the launcher's

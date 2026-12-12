@@ -803,6 +803,29 @@ do {
     check(NetworkStats.isCounted("en0") && !NetworkStats.isCounted("lo0") && !NetworkStats.isCounted("utun3") && !NetworkStats.isCounted("awdl0"), "network: interface filter")
 }
 
+// The bar's apps from Android's package manager, for a launcher that does not answer APP_LIST.
+do {
+    let dump = """
+      Package [com.android.settings] (1):
+        versionName=10
+      Package [com.ultrabar.launch] (2):
+        versionName=1.0.10
+      Package [com.ultrabar.calculator] (3):
+        versionName=1.0.2
+      Package [nl.denoronha.deckhand.tide] (4):
+        versionName=2.6
+      Package [com.flip.screensaver] (5):
+        versionName=1.0.0
+    """
+    let apps = CoreBarSession.appsFromPackageManager(dump: dump, system: "package:com.android.settings\npackage:com.ultrabar.launch\npackage:com.ultrabar.calculator\n", labels: ["nl.denoronha.deckhand.tide": "Tide"])
+    check(apps.map(\.packageName) == ["com.ultrabar.calculator", "com.flip.screensaver", "nl.denoronha.deckhand.tide"], "apps over adb: installed apps and the firmware's own, not Android's or the launcher", "\(apps.map(\.packageName))")
+    let tide = apps.first { $0.packageName == "nl.denoronha.deckhand.tide" }
+    check(tide?.appName == "Tide" && tide?.versionName == "2.6" && tide?.systemApp == false && tide?.allowProfile == true, "apps over adb: name from the labels, version, may have a card")
+    let flip = apps.first { $0.packageName == "com.flip.screensaver" }
+    check(flip?.isScreensaver == true && flip?.allowProfile == false && flip?.appName == "Flip", "apps over adb: a screensaver by its package name")
+    check(apps.first { $0.packageName == "com.ultrabar.calculator" }?.systemApp == true, "apps over adb: a firmware app is marked built in")
+}
+
 // Vendor releases on GitHub: the launcher and bridge APKs are picked by file name, the version split into name + code.
 do {
     let sample = """

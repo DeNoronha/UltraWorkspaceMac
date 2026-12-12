@@ -197,7 +197,7 @@ private struct SoftwareRow: View {
     var body: some View {
         LabeledContent(title) {
             HStack(spacing: 8) {
-                Text(installed.map { "\($0.name) (\($0.code))" } ?? "Not read yet").foregroundStyle(.secondary)
+                Text(verbatim: installed.map { "\($0.name) (\(String($0.code)))" } ?? "Not read yet").foregroundStyle(.secondary)
                 if let latest {
                     if update { Tag("Update \(latest.versionName)", .update) }
                     else if installed != nil { Tag("Up to date", .ok) }
