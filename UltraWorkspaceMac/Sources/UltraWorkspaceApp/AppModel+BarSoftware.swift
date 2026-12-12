@@ -13,7 +13,7 @@ struct BarSoftwareStatus: Sendable {
 
     func newer(_ asset: VendorRelease.Asset?, than installed: (name: String, code: Int)?) -> Bool {
         guard let asset, let installed else { return false }
-        return asset.versionCode > installed.code
+        return VendorRelease.isNewer(asset, than: installed)
     }
     var launcherUpdate: VendorRelease.Asset? { newer(release?.launcher, than: launcher) ? release?.launcher : nil }
     var bridgeUpdate: VendorRelease.Asset? { newer(release?.bridge, than: bridge) ? release?.bridge : nil }

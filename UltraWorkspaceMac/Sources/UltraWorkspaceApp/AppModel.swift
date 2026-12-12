@@ -73,7 +73,7 @@ final class AppModel: ObservableObject {
     @Published var adbBusy = false
     /// Settings → Bar software: the launcher and bridge on the bar against the vendor's latest GitHub release.
     @Published var barSoftware = BarSoftwareStatus()
-    /// What the update is doing right now ("Downloading LineOS.V1.0.9.9.apk…"), nil when idle.
+    /// What the update is doing right now ("Downloading corebar-1.0.10.10010500.apk…"), nil when idle.
     @Published var barSoftwareBusy: String?
     /// Settings → Bar home screen (AppModel+Home).
     @Published var barHome = BarHomeStatus()
@@ -156,7 +156,7 @@ final class AppModel: ObservableObject {
     /// Wakes the presence loop on a presence line or a dead log tail (AppModel+Presence).
     let presenceWake = WakeSignal()
     @Published var barScreenOn: Bool?
-    /// Bar System → Cycle through apps (AppModel+Cycle).
+    /// CoreBar → Cycle through apps (AppModel+Cycle).
     var barCycleTask: Task<Void, Never>?
     @Published var barCycleStatus = "Off."
     @Published var presenceStatus = "Off."

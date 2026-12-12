@@ -112,7 +112,7 @@ final class AppSettings: ObservableObject {
     @Published var walkTo: Int = 22 { didSet { save() } }
     @Published var walkWeather: Bool = true { didSet { save() } }
     @Published var walkCalendars: [String] = [] { didSet { save() } }
-    /// Bar System → Cycle through apps: Deckhand opens the next bar app every `barCycleMinutes` (AppModel+Cycle).
+    /// CoreBar → Cycle through apps: Deckhand opens the next bar app every `barCycleMinutes` (AppModel+Cycle).
     @Published var barCycle: Bool = false { didSet { save() } }
     @Published var barCycleMinutes: Int = 3 { didSet { save() } }
     /// The bar apps (page ids) in the cycle; empty = every Deckhand app on the bar.

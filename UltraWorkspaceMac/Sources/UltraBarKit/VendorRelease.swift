@@ -1,8 +1,9 @@
 import Foundation
 import CryptoKit
 
-/// The vendor's software releases on GitHub (`Qinkunex/UltraWorkspace`): the bar's launcher (`LineOS.V1.0.9.9.apk`),
-/// its bridge service (`bridge.1.0.4.4.apk`) and the SenseCube firmware. Deckhand reads the latest release, downloads
+/// The vendor's software releases on GitHub (`Qinkunex/UltraWorkspace`): the bar's launcher (`LineOS.V1.0.9.9.apk`,
+/// since v1.0.2.1 `corebar-1.0.10.10010500.apk`), its bridge service (`bridge.1.0.4.4.apk`, since v1.0.2.1
+/// `hub-1.0.5.apk`) and the SenseCube firmware. Deckhand reads the latest release, downloads
 /// the two APKs and installs them over the debug bridge, so nobody needs the vendor's desktop app for an update.
 public enum VendorRelease {
     public static let repo = "Qinkunex/UltraWorkspace"
@@ -18,6 +19,7 @@ public enum VendorRelease {
         public var url: URL
         public var size: Int
         /// As printed in the file name, e.g. `1.0.9.9`: the first three parts are the versionName, the last the versionCode.
+        /// A three-part one (`hub-1.0.5.apk`) is the versionName alone.
         public var version: String
         /// GitHub's `digest` for the asset (`sha256:<hex>`), lowercase hex; nil when the release does not list one.
         /// Deckhand installs an APK only when the downloaded file has exactly this hash (L2).
@@ -44,6 +46,20 @@ public enum VendorRelease {
         return (parts.dropLast().joined(separator: "."), code)
     }
 
+    /// True when the release's file is newer than what the bar has. A file name with a versionCode is compared by
+    /// code; one without (`hub-1.0.5.apk`) by versionName, part by part as numbers (1.0.10 is above 1.0.9). The APK's
+    /// own manifest is checked again before anything is installed.
+    public static func isNewer(_ asset: Asset, than installed: (name: String, code: Int)) -> Bool {
+        if asset.versionCode > 0 { return asset.versionCode > installed.code }
+        let a = numbers(asset.versionName), b = numbers(installed.name)
+        for i in 0..<max(a.count, b.count) {
+            let x = i < a.count ? a[i] : 0, y = i < b.count ? b[i] : 0
+            if x != y { return x > y }
+        }
+        return false
+    }
+    private static func numbers(_ v: String) -> [Int] { v.split(separator: ".").map { Int($0) ?? 0 } }
+
     /// Parse GitHub's "latest release" JSON. Assets are matched by their file names only.
     public static func parse(_ data: Data) throws -> Release {
         guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -55,8 +71,8 @@ public enum VendorRelease {
                   url.scheme == "https", url.host == "github.com" else { continue }
             let size = (a["size"] as? Int) ?? 0
             let digest = (a["digest"] as? String).flatMap { capture($0.lowercased(), #"^sha256:([0-9a-f]{64})$"#) }
-            if let v = capture(name, #"^LineOS\.V(\d+(?:\.\d+){1,3})\.apk$"#) { rel.launcher = Asset(name: name, url: url, size: size, version: v, sha256: digest) }
-            else if let v = capture(name, #"^bridge\.(\d+(?:\.\d+){1,3})\.apk$"#) { rel.bridge = Asset(name: name, url: url, size: size, version: v, sha256: digest) }
+            if let v = capture(name, #"^(?:LineOS\.V|corebar-)(\d+(?:\.\d+){1,3})\.apk$"#) { rel.launcher = Asset(name: name, url: url, size: size, version: v, sha256: digest) }
+            else if let v = capture(name, #"^(?:bridge\.|hub-)(\d+(?:\.\d+){1,3})\.apk$"#) { rel.bridge = Asset(name: name, url: url, size: size, version: v, sha256: digest) }
             else if name.lowercased().hasSuffix("_ota.bin"), name.lowercased().contains("cube") { rel.senseCubeFirmware = Asset(name: name, url: url, size: size, version: "") }
         }
         return rel

@@ -2,14 +2,18 @@ import Foundation
 import Compression
 import UltraBarKit
 
-/// Same comparison as the app's BarSoftwareStatus: newer when the release's versionCode is above the bar's.
+/// Same comparison as the app's BarSoftwareStatus (VendorRelease.isNewer).
 struct BarSoftwareProbe {
     var launcher: (String, Int)?
     var bridge: (String, Int)?
     var release: VendorRelease.Release
     init(launcher: (String, Int)?, bridge: (String, Int)?, release: VendorRelease.Release) { self.launcher = launcher; self.bridge = bridge; self.release = release }
-    var launcherNewer: Bool { (release.launcher?.versionCode ?? 0) > (launcher?.1 ?? 0) && launcher != nil }
-    var bridgeNewer: Bool { (release.bridge?.versionCode ?? 0) > (bridge?.1 ?? 0) && bridge != nil }
+    var launcherNewer: Bool { newer(release.launcher, launcher) }
+    var bridgeNewer: Bool { newer(release.bridge, bridge) }
+    private func newer(_ a: VendorRelease.Asset?, _ i: (String, Int)?) -> Bool {
+        guard let a, let i else { return false }
+        return VendorRelease.isNewer(a, than: (name: i.0, code: i.1))
+    }
 }
 
 setvbuf(stdout, nil, _IONBF, 0) // line-by-line output even when piped/killed
@@ -826,6 +830,21 @@ do {
     check(VendorRelease.matches(tmp, r.bridge!), "vendor release: a file with the listed SHA-256 matches")
     try Data("tesT".utf8).write(to: tmp)
     check(!VendorRelease.matches(tmp, r.bridge!) && !VendorRelease.matches(tmp, r.launcher!), "vendor release: another file, or an asset without a digest, never matches")
+    // v1.0.2.1 renamed both files: corebar-<name>.<code>.apk and hub-<name>.apk (no code in the name).
+    let renamed = """
+    {"tag_name":"v1.0.2.1","assets":[
+      {"name":"corebar-1.0.10.10010500.apk","size":70387737,"digest":"sha256:daf6999177daa565f6fbf43e5bfddf9ff876ebaf1b2910b4bff9b45d08d2dec9","browser_download_url":"https://github.com/Qinkunex/UltraWorkspace/releases/download/v1.0.2.1/corebar-1.0.10.10010500.apk"},
+      {"name":"hub-1.0.5.apk","size":21941381,"digest":"sha256:35ce7003128ade44eedbfc86d44533a531275fefb68cd29daaebf8d1415c6f59","browser_download_url":"https://github.com/Qinkunex/UltraWorkspace/releases/download/v1.0.2.1/hub-1.0.5.apk"},
+      {"name":"UltraWorkSpace-V1.0.2.1-win-x64.zip","size":35645445,"browser_download_url":"https://github.com/Qinkunex/UltraWorkspace/releases/download/v1.0.2.1/UltraWorkSpace-V1.0.2.1-win-x64.zip"}]}
+    """
+    let n = try VendorRelease.parse(Data(renamed.utf8))
+    check(n.launcher?.versionName == "1.0.10" && n.launcher?.versionCode == 10010500, "vendor release: corebar-1.0.10.10010500.apk is the launcher 1.0.10", "\(String(describing: n.launcher))")
+    check(n.bridge?.versionName == "1.0.5" && n.bridge?.versionCode == 0 && n.bridge?.sha256 != nil, "vendor release: hub-1.0.5.apk is the bridge 1.0.5", "\(String(describing: n.bridge))")
+    let old = BarSoftwareProbe(launcher: ("1.0.9", 9), bridge: ("1.0.4", 4), release: n)
+    check(old.launcherNewer && old.bridgeNewer, "vendor release: 1.0.9(9) and 1.0.4(4) → both updates in v1.0.2.1", "")
+    let now = BarSoftwareProbe(launcher: ("1.0.10", 10010500), bridge: ("1.0.5", 5), release: n)
+    check(!now.launcherNewer && !now.bridgeNewer, "vendor release: 1.0.10 and 1.0.5 installed → up to date", "")
+    check(VendorRelease.isNewer(VendorRelease.Asset(name: "hub-1.0.10.apk", url: n.bridge!.url, size: 0, version: "1.0.10"), than: (name: "1.0.9", code: 9)), "vendor release: 1.0.10 is above 1.0.9 by name")
 } catch { check(false, "vendor release: parse", "\(error)") }
 
 // Cloud Status: the services list sent to the bar as apps.status.services.

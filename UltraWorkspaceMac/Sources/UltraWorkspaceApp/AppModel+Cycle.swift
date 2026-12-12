@@ -1,7 +1,7 @@
 import Foundation
 import UltraBarKit
 
-/// Bar System → Cycle through apps: every 1, 3, 5 or 10 minutes Deckhand opens the next bar app over the debug
+/// CoreBar → Cycle through apps: every 1, 3, 5 or 10 minutes Deckhand opens the next bar app over the debug
 /// bridge (`am start`). The decision is `BarCycle.turn`: nothing happens while the bar's screen is off, until the
 /// screen has not been touched for a whole interval, or while an app outside the cycle is open. One loop for the
 /// app's life (started with the other services); it only talks to the bar while cycling is on.

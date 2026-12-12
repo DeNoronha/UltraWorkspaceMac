@@ -2,7 +2,9 @@ import SwiftUI
 import UltraBarKit
 
 /// CoreBar: the Deckhand page on the bar. What the bar shows, a preview drawn from the card list, the list itself
-/// (drag, remove with Undo, add), and Publish in the toolbar. This is the one place where the bar's cards are chosen.
+/// (drag, remove with Undo, add), and Publish in the toolbar. This is the one place where the bar's cards are chosen,
+/// and the one place that lists the apps on the bar: the ones with a card, then the ones without, each Deckhand app
+/// with its switch for the cycle (AppModel+Cycle). Bar System listed the apps a second time until 2026-12-12.
 struct CoreBarPageView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var settings: AppSettings
@@ -19,6 +21,8 @@ struct CoreBarPageView: View {
             }
             preview
             cardsSection
+            otherAppsSection
+            cycleSection
             if settings.coreCards.contains("WEATHER") { weatherKeySection }
         }
         .formStyle(.grouped)
@@ -33,7 +37,7 @@ struct CoreBarPageView: View {
                     .help("Send these cards, and the knob and key bindings, to the bar (⌘↩)")
             }.accentToolbarItem()
         }
-        .onAppear { reloadCover(); if model.corebarPages.isEmpty { model.refreshPages() } }
+        .onAppear { reloadCover(); model.refreshPages() }   // the pages and the apps, read off the bar every time
         .publishConfirmation(isPresented: $ui.confirm)
     }
 
@@ -119,7 +123,11 @@ struct CoreBarPageView: View {
                             .accessibilityLabel("Live from this Mac")
                     }
                     if c.id == "WEATHER", settings.accuWeatherKey.isEmpty { Tag("Needs a key", .attention) }
+                    if let pkg = AppModel.appPackage(c.id), !model.barApps.isEmpty, !model.barApps.contains(where: { $0.packageName == pkg }) {
+                        Tag("Not on the bar", .attention).help("This app is no longer installed on the bar; its card stays empty. Remove the card, or install the app under Apps.")
+                    }
                     Spacer()
+                    if let pkg = AppModel.appPackage(c.id) { cycleSwitch(package: pkg) }
                     if c.id == "TIME" {
                         Button("Update Picture") { model.refreshDeckhandCover(settings: settings); reloadCover() }
                             .disabled(!settings.deckhandPagePublished).help("Draw today's weather and date on the clock card again and upload it")
@@ -135,6 +143,80 @@ struct CoreBarPageView: View {
             Text("Cards on the Deckhand page")
         } footer: {
             Footnote("\(cards.count) card\(cards.count == 1 ? "" : "s"); about \(AppSettings.coreCardsThatFit) fit without scrolling. Drag to reorder. Which page the bar shows is on Bar System.")
+        }
+    }
+
+    // MARK: Apps on the bar without a card, and the cycle
+
+    /// The Deckhand apps installed on the bar, in the Apps page's order (every one while the bar's list is not read yet).
+    private var installedPages: [String] {
+        AppModel.barAppPages.map(\.page).filter { model.barApps.isEmpty || model.barAppVersion($0) != nil }
+    }
+    private func page(ofPackage pkg: String) -> String? {
+        pkg.hasPrefix(BarPages.packagePrefix) ? AppModel.barAppPages.map(\.page).first { BarPages.package(for: $0) == pkg } : nil
+    }
+
+    /// "Cycle" on a Deckhand app's row, while cycling is on. Empty `barCyclePages` means every app on the bar;
+    /// switching one off turns the list into "all the others".
+    @ViewBuilder private func cycleSwitch(package pkg: String) -> some View {
+        if settings.barCycle, let page = page(ofPackage: pkg), installedPages.contains(page) {
+            Toggle("Cycle", isOn: Binding(
+                get: { settings.barCyclePages.isEmpty || settings.barCyclePages.contains(page) },
+                set: { on in
+                    let all = installedPages
+                    var set = settings.barCyclePages.isEmpty ? Set(all) : Set(settings.barCyclePages)
+                    if on { set.insert(page) } else { set.remove(page) }
+                    settings.barCyclePages = set.count == all.count ? [] : all.filter { set.contains($0) }
+                }))
+                .toggleStyle(.switch).controlSize(.mini)
+                .help("Show this app in turn while Cycle through the bar apps is on")
+        }
+    }
+
+    /// Every app on the bar that could have a card and has none, as the bar reports them: with the cards above, this
+    /// is all of the bar's apps.
+    private var otherAppsSection: some View {
+        let others = model.appCards.filter { !settings.coreCards.contains($0.id) }
+        return Group {
+            if !others.isEmpty {
+                Section {
+                    ForEach(others) { c in
+                        HStack(spacing: 8) {
+                            Label { Text(c.title) } icon: { CardIcon(card: c) }
+                            Spacer()
+                            if let pkg = AppModel.appPackage(c.id) { cycleSwitch(package: pkg) }
+                            Button("Add Card") { settings.coreCards.append(c.id) }.help("Put a card that opens \(c.title) on the Deckhand page")
+                        }
+                    }
+                    if others.count > 1 {
+                        Button("Add All \(others.count) as Cards") { settings.coreCards.append(contentsOf: others.map(\.id)) }
+                    }
+                } header: {
+                    Text("Other apps on the bar")
+                } footer: {
+                    Footnote("Installed on the bar, without a card on the Deckhand page. Read off the bar when this page opens.")
+                }
+            }
+        }
+    }
+
+    /// Every 1, 3, 5 or 10 minutes the next bar app (AppModel+Cycle); which apps is the Cycle switch on their rows above.
+    private var cycleSection: some View {
+        Section {
+            Toggle("Cycle through the bar apps", isOn: $settings.barCycle)
+            Picker("Next app every", selection: $settings.barCycleMinutes) {
+                ForEach(BarCycle.intervals, id: \.self) { Text("\($0) min").tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .disabled(!settings.barCycle)
+            if settings.barCycle {
+                LabeledContent("Apps in the cycle", value: "\(model.barCyclePackages(settings: settings).count) of \(installedPages.count)")
+                StatusLabel(model.barCycleStatus, .info)
+            }
+        } header: {
+            Text("Cycle through apps")
+        } footer: {
+            Footnote("Deckhand opens the next app over the debug bridge while this Mac is on, in the order of the Apps page; the Cycle switch on an app's row above takes it in or out, with or without a card. It waits while you use the bar (until the screen has not been touched for the whole interval) and while the screen is off, and leaves alone any other app you opened.")
         }
     }
 
