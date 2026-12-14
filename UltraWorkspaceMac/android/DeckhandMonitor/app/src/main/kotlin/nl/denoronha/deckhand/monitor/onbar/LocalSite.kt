@@ -103,7 +103,10 @@ internal class LocalSite(private val ctx: Context, private val page: String, pri
         val allowed = when {
             method == "GET" && parts == listOf(page, "data.json") && page != "monitor" -> true
             method == "GET" && page == "monitor" && parts == listOf("monitor", "stats.json") -> true
+            method == "GET" && page == "audible" && parts.size == 2 && parts[0] == page && parts[1].matches(Regex("[a-f0-9]{16}[.]jpg")) -> true
             method == "GET" && page == "music" && parts == listOf("music", "art.jpg") -> true
+            method == "POST" && page == "audible" && parts.size == 3 && parts[0] == page && parts[1] == "cmd" &&
+                parts[2].matches(Regex("refresh|(?:room|book)-[a-f0-9]{16}|(?:play|pause|back|forward|previous|next|louder|softer)-[a-f0-9]{16}-[a-f0-9]{16}")) -> true
             method == "POST" && page == "music" && parts.size == 3 && parts[1] == "cmd" && parts[2] in setOf("play", "next", "previous", "louder", "softer") -> true
             method == "POST" && page == "tasks" && parts.size == 3 && parts[1] == "done" && parts[2].matches(Regex("^[0-9a-fA-F-]{36}$")) -> true
             method == "POST" && page == "climate" && parts.size == 4 && parts[1] == "heat" && parts[2].matches(Regex("^[0-9]{2}(\\.5)?$")) && parts[3] in setOf("30", "60", "120", "240", "next") -> true

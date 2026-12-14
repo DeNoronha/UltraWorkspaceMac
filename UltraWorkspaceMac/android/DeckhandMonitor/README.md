@@ -89,7 +89,7 @@ Requires JDK 21, the Android command-line tools with `platforms;android-34`, and
 ```sh
 cd android/DeckhandMonitor
 JAVA_HOME=/opt/homebrew/opt/openjdk@21 ANDROID_HOME=/opt/homebrew/share/android-commandlinetools ./gradlew assembleDebug
-for f in monitor:Monitor claude:Claude crypto:Crypto weather:Weather music:Music calendar:Calendar flights:Flights sky:Sky news:News verse:Verse tasks:Tasks haven:Haven tide:Tide strava:Training cask:Cask schiphol:Schiphol teletekst:Teletekst earth:Earth seo:SEO portfolio:Portfolio status:Status actions:Actions jira:Jira climate:Climate books:Books traffic:Traffic connection:Connection chess:Chess teams:Teams walk:Walk; do cp app/build/outputs/apk/${f%%:*}/debug/app-${f%%:*}-debug.apk ../../dist/bar-apps/Deckhand${f##*:}.apk; done
+for f in monitor:Monitor claude:Claude crypto:Crypto weather:Weather music:Music audible:Audible calendar:Calendar flights:Flights sky:Sky news:News verse:Verse tasks:Tasks haven:Haven tide:Tide strava:Training cask:Cask schiphol:Schiphol teletekst:Teletekst earth:Earth seo:SEO portfolio:Portfolio status:Status actions:Actions jira:Jira climate:Climate books:Books traffic:Traffic connection:Connection chess:Chess teams:Teams walk:Walk; do cp app/build/outputs/apk/${f%%:*}/debug/app-${f%%:*}-debug.apk ../../dist/bar-apps/Deckhand${f##*:}.apk; done
 cp ../../dist/bar-apps/DeckhandMonitor.apk ../../dist/DeckhandMonitor.apk
 ```
 
@@ -114,3 +114,27 @@ adb shell am start -n nl.denoronha.deckhand.weather/nl.denoronha.deckhand.monito
 ```
 
 The activity class is `nl.denoronha.deckhand.monitor.MainActivity` in every flavor (only the package differs), so the component name must be written in full. The `url` extra takes precedence over discovery and is remembered like a beacon URL, under the same rule: it must be an http(s) URL on a private LAN address or it is ignored. Logs are tagged `DeckhandMonitor` (`adb logcat -s DeckhandMonitor`).
+
+### Audible on Sonos
+
+Build with `./gradlew :app:assembleAudibleDebug`, then copy
+`app/build/outputs/apk/audible/debug/app-audible-debug.apk` to
+`../../dist/bar-apps/DeckhandAudible.apk` before packaging Deckhand.
+Use the same signing key for subsequent Android updates.
+Run `node scripts/test-audible.mjs` from the Mac package root for offline UI checks.
+
+Keep the matching Mac build open with a paired CoreBar on the same trusted LAN
+as Sonos. Allow local network access. The Mac discovers speakers over SSDP and
+uses local Sonos control over HTTP. Cover requests go to Amazon over HTTPS.
+The bar receives the title, cover, position, room names and opaque selection
+IDs through the existing Deckhand data API. It does not need Amazon credentials.
+
+Add audiobooks to **Sonos Favorites**, then tap **Refresh** and **Library**.
+Choose the destination with the room button before starting playback. A group plays on all its members and the
+volume controls change its coordinator. Selecting a book does not start audio.
+**Play** loads the book directly to request the service bookmark before starting
+playback. It can interrupt other audio in that room. Pause before switching
+rooms or books. The progress bar and 30-second skips are chapter-relative.
+Total time remaining requires a matching chapter list in the speaker queue.
+Otherwise the display reports chapter time only. Hardware controls require
+Deckhand Home's module plugin. The touchscreen works independently of Home.

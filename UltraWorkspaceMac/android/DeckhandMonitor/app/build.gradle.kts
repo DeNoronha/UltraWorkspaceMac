@@ -35,6 +35,7 @@ android {
             Triple("crypto", "nl.denoronha.deckhand.crypto", "Crypto"),
             Triple("weather", "nl.denoronha.deckhand.weather", "Weather"),
             Triple("music", "nl.denoronha.deckhand.music", "Music"),
+            Triple("audible", "nl.denoronha.deckhand.audible", "Audible"),
             Triple("calendar", "nl.denoronha.deckhand.calendar", "Calendar"),
             Triple("flights", "nl.denoronha.deckhand.flights", "Flights"),
             Triple("sky", "nl.denoronha.deckhand.sky", "Sun & Moon"),
