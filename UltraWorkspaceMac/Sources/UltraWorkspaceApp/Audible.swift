@@ -87,7 +87,11 @@ final class AudibleFeed {
         let id: String, title: String, uri: String, meta: String, art: String
     }
     private var rooms = [Room](), books = [Book]()
-    private var roomID = "", bookID = "", active = "", state = "", chapter = "", trackURI = ""
+    private var roomID = UserDefaults.standard.string(forKey: "audible.lastRoom") ?? ""
+    private var bookID = "", active = "", state = "", chapter = "", trackURI = ""
+    private var lastScreenPoll = Date.distantPast
+    private var wantsBookmark = false
+    private var loadedBookmark: (room: String, book: String)?
     private var index = 0, count = 0, position = 0, duration = 0, volume = 0, remaining = 0
     private var chapterTimes = [Int]()
     private var error = "", artID = "", cover = Data()
@@ -97,6 +101,12 @@ final class AudibleFeed {
     private var room: Room? { rooms.first { $0.id == roomID } }
     private var book: Book? { books.first { $0.id == bookID } }
     private var current: Bool { !active.isEmpty && active == bookID }
+    private var showsProgress: Bool {
+        guard current else { return false }
+        if state == "PLAYING" || state == "PAUSED_PLAYBACK" { return true }
+        return state == "STOPPED" && position > 0
+            && loadedBookmark?.room == roomID && loadedBookmark?.book == bookID
+    }
 
     private func call(_ ip: String, _ service: String, _ method: String, _ args: [(String,String)] = []) async throws -> XMLElement {
         let path: String
@@ -170,9 +180,10 @@ final class AudibleFeed {
         active = id
         let level = try await call(ip,"RenderingControl","GetVolume",[("Channel","Master")])
         volume = Int(level.field("CurrentVolume")) ?? 0
-        guard !id.isEmpty else { state = ""; return }
         let transport = try await call(ip,"AVTransport","GetTransportInfo")
         state = transport.field("CurrentTransportState")
+        if id.isEmpty || state != "STOPPED" { loadedBookmark = nil }
+        guard !id.isEmpty else { return }
         let info = try await call(ip,"AVTransport","GetPositionInfo")
         trackURI = info.field("TrackURI")
         chapter = (try? xml(info.field("TrackMetaData")).elements(forName: "item").first?.field("dc:title")) ?? ""
@@ -224,6 +235,28 @@ final class AudibleFeed {
         await artwork()
     }
 
+    private func preloadBookmarkIfStopped() async throws {
+        guard state == "STOPPED", let target = room, let selected = book else { return }
+        guard try await topology().contains(where: { $0.id == target.id && $0.ip == target.ip }) else { return }
+        let ip = target.ip
+        let transport = try await call(ip, "AVTransport", "GetTransportInfo")
+        guard transport.field("CurrentTransportState") == "STOPPED" else { return }
+        loadedBookmark = nil
+        _ = try await call(ip, "AVTransport", "SetAVTransportURI",
+                           [("CurrentURI", selected.uri), ("CurrentURIMetaData", selected.meta)])
+        // Sonos resolves the bookmark asynchronously. An unconfirmed 0:00
+        // remains hidden, since it is also what a stopped player can report.
+        for _ in 0..<8 {
+            try await Task.sleep(for: .milliseconds(350))
+            try await readPlayer(ip)
+            guard state == "STOPPED" else { return }
+            if current && index > 0 && duration > 0 && position > 0 {
+                loadedBookmark = (target.id, selected.id)
+                return
+            }
+        }
+    }
+
     private func control(_ cmd: String, _ target: Room, _ selected: Book) async throws {
         guard try await topology().contains(where: { $0.id == target.id && $0.ip == target.ip }) else { throw SonosError.changed }
         let ip = target.ip
@@ -268,11 +301,13 @@ final class AudibleFeed {
         let parts = command.components(separatedBy: "-")
         var operation: (String,Room,Book)?
         switch parts.first {
-        case "refresh" where parts.count == 1: seed = ""; artID = ""
+        case "refresh" where parts.count == 1:
+            seed = ""; artID = ""; wantsBookmark = true
         case "room" where parts.count == 2 && rooms.contains(where: { $0.id == parts[1] }):
-            roomID = parts[1]; active = ""; chapterTimes = []
+            roomID = parts[1]; active = ""; chapterTimes = []; wantsBookmark = true
+            UserDefaults.standard.set(roomID, forKey: "audible.lastRoom")
         case "book" where parts.count == 2 && books.contains(where: { $0.id == parts[1] }):
-            bookID = parts[1]
+            bookID = parts[1]; wantsBookmark = true
         default:
             guard parts.count == 3, let room, let book, parts[1] == room.id, parts[2] == book.id,
                   ["play","pause","louder","softer","previous","next","back","forward"].contains(parts[0]) else { return false }
@@ -293,6 +328,10 @@ final class AudibleFeed {
                     try await Task.sleep(for: .milliseconds(300))
                 }
                 try await refresh(force)
+                if operation == nil && wantsBookmark {
+                    wantsBookmark = false
+                    try await preloadBookmarkIfStopped()
+                }
                 if operation == nil && error == "Sonos unavailable · Tap Refresh" { error = "" }
             } catch {
                 seed = ""; refreshed = .distantPast
@@ -302,15 +341,40 @@ final class AudibleFeed {
     }
 
     func snapshot() -> [String:Any] {
+        let now = Date()
+        if now.timeIntervalSince(lastScreenPoll) > 8 { wantsBookmark = true }
+        lastScreenPoll = now
         if !busy && Date().timeIntervalSince(fetched) > 1 { update(nil,force:false) }
         return ["rooms":rooms.map { ["id":$0.id,"name":$0.name] },
                 "books":books.map { ["id":$0.id,"name":$0.title] },
-                "room":roomID,"book":bookID,"current":current,"playing":current && state == "PLAYING",
+                "room":roomID,"book":bookID,"current":showsProgress,
+                "playing":current && state == "PLAYING",
                 "chapter":chapter,"index":index,"count":count,"position":position,"duration":duration,
                 "remaining":remaining,"volume":volume,"busy":busy,"error":error,"artID":cover.isEmpty ? "" : artID]
     }
 
     func jpeg(_ id: String) -> Data? {
         id == artID && !cover.isEmpty ? cover : nil
+    }
+}
+
+extension AudibleFeed {
+    // The launcher stores bitmaps, not live views. Only redraw when an observable
+    // change matters. The firmware leaks an upload slot on each asset transfer.
+    func tile() async -> AudibleTile? {
+        for _ in 0..<40 where busy { try? await Task.sleep(for: .milliseconds(150)) }
+        guard !busy, !Task.isCancelled else { return nil }
+        if Date().timeIntervalSince(fetched) > 5 {
+            busy = true
+            defer { busy = false; fetched = Date() }
+            do { try await refresh(false) }
+            catch { seed = ""; refreshed = .distantPast; return nil }
+        }
+        guard let book, artID == book.id, !cover.isEmpty else { return nil }
+        // A stopped Sonos can retain the chapter while reporting 0:00.
+        // That position does not tell us where Audible will resume.
+        return AudibleTile(book: book.id, image: cover, playing: current && state == "PLAYING",
+                           chapter: showsProgress ? index : 0, position: showsProgress ? position : 0,
+                           duration: showsProgress ? duration : 0, remaining: showsProgress ? remaining : 0)
     }
 }

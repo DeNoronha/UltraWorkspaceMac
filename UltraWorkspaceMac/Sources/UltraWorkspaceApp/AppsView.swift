@@ -78,6 +78,7 @@ struct AppsView: View {
 
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var settings: AppSettings
+    @AppStorage("audibleCoverEnabled") private var audibleCoverEnabled = false
     @MainActor final class UI: ObservableObject { @Published var filter: LibraryFilter = .all; @Published var search = "" }
     @StateObject private var ui = UI()
 
@@ -247,6 +248,12 @@ struct AppsView: View {
     /// The app's own settings. Apps that mirror a cube card share that card's settings.
     @ViewBuilder private func appSettings(_ page: String) -> some View {
         switch page {
+        case "audible":
+            Section {
+                Toggle("Use audiobook artwork on the CoreBar page", isOn: $audibleCoverEnabled)
+            } header: { Text("Audible card") } footer: {
+                Footnote("Publish the CoreBar page after changing this setting. The cover needs Deckhand and Wi-Fi ADB to open Audible. The original shortcut opens directly on the bar.")
+            }
         case "flights":
             Section {
                 Stepper(value: $settings.flightsRadiusKm, in: 1...25) { LabeledContent("Radius", value: "\(settings.flightsRadiusKm) km") }

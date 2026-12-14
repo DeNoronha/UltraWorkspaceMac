@@ -138,3 +138,19 @@ rooms or books. The progress bar and 30-second skips are chapter-relative.
 Total time remaining requires a matching chapter list in the speaker queue.
 Otherwise the display reports chapter time only. Hardware controls require
 Deckhand Home's module plugin. The touchscreen works independently of Home.
+
+#### Cover card on the vendor launcher
+
+Enable the cover under **Apps → Audible**, select a book, and publish the Deckhand page. When artwork
+is available, the Audible entry becomes a PC_CONTROL button. Its picture
+contains the selection, playback state, rounded-up minutes left (chapter time
+when the book length is unknown), and a chapter progress strip. A tap asks
+the paired Mac to open only the Audible activity via Wi-Fi ADB. It does not
+send a play command. The cover is stored on the device and visible to anyone
+who can see the bar.
+
+The Mac checks for changes every 12 seconds. To limit firmware upload slots,
+the picture changes on selection, play/pause, chapter changes and about every
+10 minutes while playing. If artwork is unavailable at publication, the
+launcher retains a regular app shortcut. To select that shortcut explicitly,
+disable **Apps → Audible → Use audiobook artwork on the CoreBar page** and publish again.
