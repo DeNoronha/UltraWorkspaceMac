@@ -16,7 +16,7 @@ import UltraBarKit
 @MainActor
 final class BarPages {
     /// Pages whose data comes from this Mac through `route` (Monitor's samples are served by `AppModel.startBarDataServer`).
-    nonisolated static let macPages: Set<String> = ["claude", "music", "calendar", "tasks", "haven", "strava", "cask", "schiphol", "seo", "portfolio", "actions", "jira", "climate", "books", "traffic", "connection", "chess", "teams", "walk"]
+    nonisolated static let macPages: Set<String> = ["claude", "music", "audible", "calendar", "tasks", "haven", "strava", "cask", "schiphol", "seo", "portfolio", "actions", "jira", "climate", "books", "traffic", "connection", "chess", "teams", "walk"]
     nonisolated static let packagePrefix = "nl.denoronha.deckhand."
     nonisolated static func package(for page: String) -> String { packagePrefix + page }
     /// Pages whose bar app fetches its own data on the bar: the APK carries the page and the feeds, and gets only
@@ -86,6 +86,7 @@ final class BarPages {
     /// The house's heating (tado) and the Netatmo station for the Climate app, refreshed while it is on the bar.
     let climate = ClimateFeed()
     /// The e-Boekhouden administration's bank, results and open invoices for the Books app, refreshed while it is on the bar.
+    let audible = AudibleFeed()
     let books = BooksFeed()
     /// This Mac's network traffic per host, service and app for the Traffic app, sampled only while it is on screen.
     let traffic = TrafficFeed()
@@ -435,6 +436,10 @@ final class BarPages {
     nonisolated func action(_ path: String, model: AppModel) -> MonitorServer.Response? {
         let parts = path.split(separator: "/").map(String.init)
         guard let page = parts.first, Self.macPages.contains(page) else { return nil }
+        if page == "audible", parts.count == 3, parts[1] == "cmd" {
+            let accepted = DispatchQueue.main.sync { MainActor.assumeIsolated { self.audible.submit(parts[2]) } }
+            return accepted ? .json(["ok": true]) : MonitorServer.Response("409 Conflict", type: "text/plain", body: Data())
+        }
         if page == "tasks", parts.count == 3, parts[1] == "done" {
             // The bar marks an issue done: Deckhand moves it to the team's Done state and drops it from the list.
             // Only an issue this Mac served on the Tasks page (L6): the full-access key must not close any issue by UUID.
@@ -531,6 +536,10 @@ final class BarPages {
             }
             return body.map { .json($0) } ?? MonitorServer.Response("503 Service Unavailable", type: "text/plain", body: Data())
         }
+        if page == "audible", parts[1].hasSuffix(".jpg") {
+            let id = String(parts[1].dropLast(4))
+            return DispatchQueue.main.sync { self.audible.jpeg(id) }.map { MonitorServer.Response(type: "image/jpeg", body: $0) }
+        }
         if page == "music", parts[1] == "art.jpg" {
             let jpeg = DispatchQueue.main.sync { self.art?.jpeg } ?? Data()
             return jpeg.isEmpty ? nil : MonitorServer.Response(type: "image/jpeg", body: jpeg)
@@ -541,6 +550,7 @@ final class BarPages {
     private func data(_ page: String) -> [String: Any] {
         switch page {
         case "claude": return claude
+        case "audible": return audible.snapshot()
         case "music": return music
         case "calendar": return calendar
         case "tasks": return linear

@@ -105,6 +105,7 @@ extension AppModel {
             switch cmd {
             case "next": stepVivoLayer(+1)
             case "previous": stepVivoLayer(-1)
+            case "audible.open": openAudibleCard()
             case "music.playpause": AppleMusic.playPause()
             case "music.next": AppleMusic.next()
             case "music.previous": AppleMusic.previous()

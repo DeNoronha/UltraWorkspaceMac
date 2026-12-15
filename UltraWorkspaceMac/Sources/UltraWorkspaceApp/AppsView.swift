@@ -22,6 +22,7 @@ struct AppsView: View {
         case "actions": return "gearshape.2"
         case "jira": return "rectangle.split.3x1"
         case "climate": return "thermometer.sun"
+        case "audible": return "headphones"
         case "books": return "book.closed"
         case "traffic": return "arrow.up.arrow.down.circle"
         case "connection": return "cloud.sun"
@@ -43,6 +44,7 @@ struct AppsView: View {
         case "claude": return "Which terminal needs you: every Claude Code session of the last hour, the waiting ones pulsing orange, with the project name and what it last said."
         case "crypto": return "Your coins with today's chart — the same coins as the cube's Crypto cards."
         case "weather": return "The weather now plus three days, for your location."
+        case "audible": return "Play audiobook favorites on Sonos. Add a book to Sonos Favorites, then choose a room and tap Play to reload its bookmark."
         case "music": return "What Music is playing: album art, title, play/pause, next and previous."
         case "calendar": return "Today and the next two days from the calendars you pick."
         case "flights": return "Aircraft overhead on a small radar, with flight number, airline, route, altitude and speed (adsb.lol and adsbdb, no key)."
@@ -76,6 +78,7 @@ struct AppsView: View {
 
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var settings: AppSettings
+    @AppStorage("audibleCoverEnabled") private var audibleCoverEnabled = false
     @MainActor final class UI: ObservableObject { @Published var filter: LibraryFilter = .all; @Published var search = "" }
     @StateObject private var ui = UI()
 
@@ -245,6 +248,12 @@ struct AppsView: View {
     /// The app's own settings. Apps that mirror a cube card share that card's settings.
     @ViewBuilder private func appSettings(_ page: String) -> some View {
         switch page {
+        case "audible":
+            Section {
+                Toggle("Use audiobook artwork on the CoreBar page", isOn: $audibleCoverEnabled)
+            } header: { Text("Audible card") } footer: {
+                Footnote("Publish the CoreBar page after changing this setting. The cover needs Deckhand and Wi-Fi ADB to open Audible. The original shortcut opens directly on the bar.")
+            }
         case "flights":
             Section {
                 Stepper(value: $settings.flightsRadiusKm, in: 1...25) { LabeledContent("Radius", value: "\(settings.flightsRadiusKm) km") }

@@ -103,6 +103,7 @@ extension AppModel {
                         ["id": "sys.component.weather", "type": "WEATHER", "name": "Weather", "param": weatherParam],
                     ],
                 ]
+                var coverTile: AudibleTile?
                 var w: [[String: Any]] = []
                 for card in settings.coreCards {
                     switch card {
@@ -135,7 +136,14 @@ extension AppModel {
                         w.append(["id": "deckhand.music", "type": "PC_CONTROL", "name": "Play / Pause", "icon": "deckhand/btn-music.png", "iconScale": 80,
                                   "param": ["output": 10, "payload": ["deckhand": "music.playpause"]]])
                     default:
-                        if let pkg = Self.appPackage(card) {
+                        if card == Self.audibleCardID, Self.useAudibleCover,
+                           let tile = await self.barPages.audible.tile(), let png = tile.png(),
+                           (try? await session.uploadPageAsset(png, name: Self.audibleIcon)) != nil {
+                            coverTile = tile
+                            w.append(["id": "deckhand.audible", "type": "PC_CONTROL", "name": "",
+                                      "icon": "deckhand/" + Self.audibleIcon, "iconScale": 100,
+                                      "param": ["output": 10, "payload": ["deckhand": "audible.open"]]])
+                        } else if let pkg = Self.appPackage(card) {
                             // APPS card: the launcher matches the widget by id == packageName and draws the app's own icon
                             // (HomeDataSource.getProfile); `param.package` is what the vendor client also sends.
                             let name = self.barApps.first { $0.packageName == pkg }?.appName ?? pkg
@@ -151,6 +159,8 @@ extension AppModel {
                     "widget": w,
                 ]
                 _ = try await session.savePages([standard, deckhand])
+                UserDefaults.standard.set(coverTile != nil, forKey: "audibleTile." + bar.serialNo)
+                self.lastAudibleTile = coverTile
                 self.pageProgress.done("pages", note: "\(w.count) cards")
                 self.pageProgress.run("show")
                 // The bar ignores a switch to the page already showing; bounce via the
@@ -265,6 +275,7 @@ extension AppModel {
     /// Refresh it once an hour (and at launch) while the Deckhand page is
     /// published — the CoreBar's own clock shows the live time next to it.
     func startDailyCoverRefresh(settings: AppSettings) {
+        startAudibleTileRefresh(settings: settings)
         coverRefreshTask?.cancel()
         coverRefreshTask = Task { [weak self] in
             while !Task.isCancelled {

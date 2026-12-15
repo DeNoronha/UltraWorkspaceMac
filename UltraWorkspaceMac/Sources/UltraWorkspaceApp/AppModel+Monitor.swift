@@ -61,7 +61,7 @@ extension AppModel {
     /// The bar apps (android/DeckhandMonitor flavors): page id, label, bundled APK name. Order = order on the Apps page.
     static let barAppPages: [(page: String, label: String, apk: String)] = [
         ("monitor", "Monitor", "DeckhandMonitor"), ("claude", "Claude", "DeckhandClaude"), ("crypto", "Crypto", "DeckhandCrypto"),
-        ("weather", "Weather", "DeckhandWeather"), ("music", "Music", "DeckhandMusic"), ("calendar", "Calendar", "DeckhandCalendar"),
+        ("weather", "Weather", "DeckhandWeather"), ("music", "Music", "DeckhandMusic"), ("audible", "Audible", "DeckhandAudible"), ("calendar", "Calendar", "DeckhandCalendar"),
         ("flights", "Flights", "DeckhandFlights"), ("sky", "Sun & Moon", "DeckhandSky"), ("news", "Headlines", "DeckhandNews"),
         ("verse", "Verse", "DeckhandVerse"), ("tasks", "Tasks", "DeckhandTasks"), ("haven", "Haven", "DeckhandHaven"),
         ("tide", "Tide", "DeckhandTide"),
