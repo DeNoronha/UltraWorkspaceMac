@@ -8,6 +8,8 @@ struct AdbStatus: Sendable {
     var persistent: Bool? = nil
     /// The bar answers on 5555 but has not accepted this Mac yet (its screen shows "Allow debugging?").
     var unauthorized = false
+    /// What `adb connect` said when it failed (e.g. "failed to connect to 192.168.1.20:5555: No route to host").
+    var connectError: String?
     var usbSerials: [String] = []
     var checkedAt: Date?
     var message: String?
@@ -33,7 +35,9 @@ extension AppModel {
             st.usbSerials = await AdbBridge.usbSerials(adb: adb)
             if let ip = ipForSelected() {
                 let b = AdbBridge(path: adb, ip: ip)
-                st.wifi = await b.connect()
+                let answer = await b.connectAnswer()
+                st.wifi = answer.ok
+                if !answer.ok { st.connectError = answer.text }
                 if restartServer && st.wifi != true {
                     st.message = "The Mac ADB server restarted, but the CoreBar did not reconnect."
                 }

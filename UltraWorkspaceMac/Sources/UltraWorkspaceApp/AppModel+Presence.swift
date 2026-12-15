@@ -114,13 +114,18 @@ struct AdbBridge {
     }
 
     func restartServer() async -> Bool {
-        guard await execute(["kill-server"], timeout: 8).status == 0 else { return false }
+        // kill-server fails when no server runs; that is fine, start-server decides.
+        _ = await execute(["kill-server"], timeout: 8)
         return await execute(["start-server"], timeout: 8).status == 0
     }
 
-    func connect() async -> Bool {
+    func connect() async -> Bool { await connectAnswer().ok }
+
+    /// `adb connect` with what adb said, for the settings pane: the reason is the only clue when the bar's switch is on and the Mac still cannot connect.
+    func connectAnswer() async -> (ok: Bool, text: String) {
         let out = await run(["connect", device], timeout: 8)
-        return out.contains("connected to")
+        let line = out.split(whereSeparator: \.isNewline).last { !$0.hasPrefix("*") }.map(String.init) ?? ""
+        return (out.contains("connected to"), line.isEmpty ? "adb gave no answer within 8 seconds" : line)
     }
 
     /// `device` when the bar accepted this Mac, `unauthorized` while the bar still shows its "Allow debugging?" prompt, else an error text.

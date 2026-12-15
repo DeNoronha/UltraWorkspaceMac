@@ -174,7 +174,8 @@ private struct DebugBridgeSettingsPane: View {
                 AdbStep(number: 2, title: "WiFi ADB on at the bar", done: barOK,
                         status: barOK ? "The bar accepts this Mac."
                             : st.unauthorized ? "On the bar, tick Always allow from this computer and tap Allow."
-                            : "Switch on WiFi ADB in the bar's Developer options.")
+                            : st.connectError.map { "The Mac could not connect: \($0). If WiFi ADB is on at the bar, switch it off and on there, then use Restart Mac ADB Server." }
+                            ?? "Switch on WiFi ADB in the bar's Developer options.")
                 AdbStep(number: 3, title: "Stays on after a reboot", done: stays,
                         status: stays ? "Comes back by itself after a reboot." : barOK ? "Press Keep On After Reboots once." : "Needs step 2 first.")
                 if let m = st.message { StatusLabel(m, .attention) }
