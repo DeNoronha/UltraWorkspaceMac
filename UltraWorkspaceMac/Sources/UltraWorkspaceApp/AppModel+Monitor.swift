@@ -61,7 +61,7 @@ extension AppModel {
     /// The bar apps (android/DeckhandMonitor flavors): page id, label, bundled APK name. Order = order on the Apps page.
     static let barAppPages: [(page: String, label: String, apk: String)] = [
         ("monitor", "Monitor", "DeckhandMonitor"), ("claude", "Claude", "DeckhandClaude"), ("crypto", "Crypto", "DeckhandCrypto"),
-        ("weather", "Weather", "DeckhandWeather"), ("music", "Music", "DeckhandMusic"), ("audible", "Audible", "DeckhandAudible"), ("calendar", "Calendar", "DeckhandCalendar"),
+        ("weather", "Weather", "DeckhandWeather"), ("music", "Music", "DeckhandMusic"), ("audiobooks", "Audiobooks", "DeckhandAudiobooks"), ("calendar", "Calendar", "DeckhandCalendar"),
         ("flights", "Flights", "DeckhandFlights"), ("sky", "Sun & Moon", "DeckhandSky"), ("news", "Headlines", "DeckhandNews"),
         ("verse", "Verse", "DeckhandVerse"), ("tasks", "Tasks", "DeckhandTasks"), ("haven", "Haven", "DeckhandHaven"),
         ("tide", "Tide", "DeckhandTide"),
@@ -102,7 +102,7 @@ extension AppModel {
 
     func barAppVersion(_ page: String) -> String? { barApps.first { $0.packageName == BarPages.package(for: page) }?.versionName }
     /// Version of the APKs shipped with this build — keep in step with android/DeckhandMonitor/app/build.gradle.kts.
-    nonisolated static let barAppsVersion = "2.7"
+    nonisolated static let barAppsVersion = "2.8"
     /// The bar's copy is older than the one shipped with Deckhand.
     func barAppNeedsUpdate(_ page: String) -> Bool {
         guard let v = barAppVersion(page) else { return false }

@@ -131,6 +131,7 @@ Outbound connections the app makes (no telemetry, no account, nothing else):
 - `www.strava.com` — Training: the OAuth exchange and refresh with your own API application's client id and secret, then your activities and stats with your token.
 - `api.auth.schiphol.nl`, `api.schiphol.nl` — Schiphol's timetable, only with your client id and secret; `api.adsb.lol` and `api.adsbdb.com` — aircraft around Schiphol (no key).
 - `data.api.whiskystats.com` — Whisky Portfolio: auction prices for your bottles' Whiskystats ids, with your key.
+- Sonos speakers on your LAN — Audiobooks, only while that app is open on the bar: SSDP discovery (UDP 1900) and local control over plain HTTP (TCP 1400), private addresses only; `m.media-amazon.com` — the cover of the selected book (HTTPS, no account).
 - `login.microsoftonline.com` — Teams: Microsoft's public sign-in configuration for the domain of a speed-dial contact's Call from address, to find that organisation's tenant id (only the domain is sent; no sign-in).
 - `api.open-meteo.com` — Walk: the rain per quarter of an hour and the temperature at the location under Settings → Location & Units, rounded to about 100 m, every 15 minutes while Walk is on the bar with the rain on.
 - `api.chess.com` — Chess: the public profile, ratings, games and the puzzle of the day for the username you set (no key, no password; the username is the only thing sent), only while Chess is on the bar.

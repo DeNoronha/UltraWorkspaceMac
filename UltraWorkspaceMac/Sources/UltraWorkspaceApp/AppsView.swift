@@ -22,7 +22,7 @@ struct AppsView: View {
         case "actions": return "gearshape.2"
         case "jira": return "rectangle.split.3x1"
         case "climate": return "thermometer.sun"
-        case "audible": return "headphones"
+        case "audiobooks": return "headphones"
         case "books": return "book.closed"
         case "traffic": return "arrow.up.arrow.down.circle"
         case "connection": return "cloud.sun"
@@ -44,7 +44,7 @@ struct AppsView: View {
         case "claude": return "Which terminal needs you: every Claude Code session of the last hour, the waiting ones pulsing orange, with the project name and what it last said."
         case "crypto": return "Your coins with today's chart — the same coins as the cube's Crypto cards."
         case "weather": return "The weather now plus three days, for your location."
-        case "audible": return "Play audiobook favorites on Sonos. Add a book to Sonos Favorites, then choose a room and tap Play to reload its bookmark."
+        case "audiobooks": return "Your audiobooks on Sonos: the books you saved under Sonos Favorites (Audible and other services Sonos plays), with the cover, the chapter and its progress, play and pause, 30 seconds back or on, and the volume. Choose a room or group on the bar; Play picks the book up where you stopped on your phone. Needs Sonos on this Mac's network, no sign-in."
         case "music": return "What Music is playing: album art, title, play/pause, next and previous."
         case "calendar": return "Today and the next two days from the calendars you pick."
         case "flights": return "Aircraft overhead on a small radar, with flight number, airline, route, altitude and speed (adsb.lol and adsbdb, no key)."
@@ -78,7 +78,6 @@ struct AppsView: View {
 
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var settings: AppSettings
-    @AppStorage("audibleCoverEnabled") private var audibleCoverEnabled = false
     @MainActor final class UI: ObservableObject { @Published var filter: LibraryFilter = .all; @Published var search = "" }
     @StateObject private var ui = UI()
 
@@ -248,11 +247,11 @@ struct AppsView: View {
     /// The app's own settings. Apps that mirror a cube card share that card's settings.
     @ViewBuilder private func appSettings(_ page: String) -> some View {
         switch page {
-        case "audible":
+        case "audiobooks":
             Section {
-                Toggle("Use audiobook artwork on the CoreBar page", isOn: $audibleCoverEnabled)
-            } header: { Text("Audible card") } footer: {
-                Footnote("Publish the CoreBar page after changing this setting. The cover needs Deckhand and Wi-Fi ADB to open Audible. The original shortcut opens directly on the bar.")
+                Toggle("Use audiobook artwork on the CoreBar page", isOn: $settings.audiobooksCover)
+            } header: { Text("Audiobooks card") } footer: {
+                Footnote("Publish the CoreBar page after changing this setting. A tap on the cover opens the app through this Mac, so it needs Deckhand running and Wi-Fi ADB; the normal card opens on the bar itself. Every new picture is an upload to the bar.")
             }
         case "flights":
             Section {

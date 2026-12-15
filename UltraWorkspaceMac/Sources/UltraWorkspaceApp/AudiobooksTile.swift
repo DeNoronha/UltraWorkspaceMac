@@ -1,7 +1,7 @@
 import AppKit
 import UltraBarKit
 
-struct AudibleTile {
+struct AudiobooksTile {
     let book: String
     let image: Data
     let playing: Bool
@@ -31,7 +31,7 @@ struct AudibleTile {
                 triangle.fill()
             }
             let time = minutes >= 60 ? String(format: "%dh %02dm", minutes/60, minutes%60) : "\(minutes)m"
-            let label = duration == 0 ? "Open Audible" : (remaining > 0 ? time + " left" : time + " in ch.")
+            let label = duration == 0 ? "Open Audiobooks" : (remaining > 0 ? time + " left" : time + " in ch.")
             let font = NSFont.monospacedDigitSystemFont(ofSize: 22, weight: .bold)
             let shadow = NSShadow()
             shadow.shadowColor = .black
@@ -54,39 +54,38 @@ struct AudibleTile {
 }
 
 extension AppModel {
-    static var audibleCardID: String { appCardPrefix + BarPages.package(for: "audible") }
-    static let audibleIcon = "audible.png"
-    static var useAudibleCover: Bool { UserDefaults.standard.bool(forKey: "audibleCoverEnabled") }
+    static var audiobooksCardID: String { appCardPrefix + BarPages.package(for: "audiobooks") }
+    static let audiobooksIcon = "audiobooks.png"
 
-    func openAudibleCard() {
+    func openAudiobooksCard() {
         guard let ip = ipForSelected(), let path = AdbBridge.find() else { return }
         Task {
             let bridge = AdbBridge(path: path, ip: ip)
-            guard await bridge.connect() else { say("Audible needs Wi-Fi ADB to open from the cover."); return }
-            let output = await bridge.shell("am start -n nl.denoronha.deckhand.audible/\(Self.barAppActivity)")
-            if output.contains("Error") { say("Could not open Audible. Check the installation under Apps.") }
+            guard await bridge.connect() else { say("Audiobooks needs Wi-Fi ADB to open from the cover."); return }
+            let output = await bridge.shell("am start -n nl.denoronha.deckhand.audiobooks/\(Self.barAppActivity)")
+            if output.contains("Error") { say("Could not open Audiobooks. Check the installation under Apps.") }
         }
     }
 
-    func startAudibleTileRefresh(settings: AppSettings) {
-        audibleTileTask?.cancel()
-        audibleTileTask = Task { [weak self] in
+    func startAudiobooksTileRefresh(settings: AppSettings) {
+        audiobooksTileTask?.cancel()
+        audiobooksTileTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(12))
                 guard let self, !Task.isCancelled, !self.isWorking, self.link.isConnected,
-                      settings.coreCards.contains(Self.audibleCardID),
+                      settings.coreCards.contains(Self.audiobooksCardID),
                       let bar = self.selectedCoreBar, let session = self.session(for: bar),
-                      UserDefaults.standard.bool(forKey: "audibleTile." + bar.serialNo),
-                      let tile = await self.barPages.audible.tile(),
+                      UserDefaults.standard.bool(forKey: "audiobooksTile." + bar.serialNo),
+                      let tile = await self.barPages.audiobooks.tile(),
                       self.selectedSerial == bar.serialNo, !self.isWorking else { continue }
-                if let previous = self.lastAudibleTile, previous.status == tile.status,
+                if let previous = self.lastAudiobooksTile, previous.status == tile.status,
                    abs(previous.minutes - tile.minutes) < (tile.playing ? 10 : 1) { continue }
                 guard let png = tile.png() else { continue }
                 do {
-                    try await session.uploadPageAsset(png, name: Self.audibleIcon)
-                    self.lastAudibleTile = tile
+                    try await session.uploadPageAsset(png, name: Self.audiobooksIcon)
+                    self.lastAudiobooksTile = tile
                 } catch {
-                    self.say("Audible cover could not be refreshed.")
+                    self.say("Audiobooks cover could not be refreshed.")
                     try? await Task.sleep(for: .seconds(300))
                 }
             }

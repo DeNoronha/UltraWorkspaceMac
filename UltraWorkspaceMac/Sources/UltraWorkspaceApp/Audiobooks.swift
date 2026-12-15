@@ -79,7 +79,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 }
 
 @MainActor
-final class AudibleFeed {
+final class AudiobooksFeed {
     private struct Room {
         let id: String, name: String, ip: String
     }
@@ -87,7 +87,7 @@ final class AudibleFeed {
         let id: String, title: String, uri: String, meta: String, art: String
     }
     private var rooms = [Room](), books = [Book]()
-    private var roomID = UserDefaults.standard.string(forKey: "audible.lastRoom") ?? ""
+    private var roomID = UserDefaults.standard.string(forKey: "audiobooks.lastRoom") ?? ""
     private var bookID = "", active = "", state = "", chapter = "", trackURI = ""
     private var lastScreenPoll = Date.distantPast
     private var wantsBookmark = false
@@ -305,7 +305,7 @@ final class AudibleFeed {
             seed = ""; artID = ""; wantsBookmark = true
         case "room" where parts.count == 2 && rooms.contains(where: { $0.id == parts[1] }):
             roomID = parts[1]; active = ""; chapterTimes = []; wantsBookmark = true
-            UserDefaults.standard.set(roomID, forKey: "audible.lastRoom")
+            UserDefaults.standard.set(roomID, forKey: "audiobooks.lastRoom")
         case "book" where parts.count == 2 && books.contains(where: { $0.id == parts[1] }):
             bookID = parts[1]; wantsBookmark = true
         default:
@@ -344,7 +344,8 @@ final class AudibleFeed {
         let now = Date()
         if now.timeIntervalSince(lastScreenPoll) > 8 { wantsBookmark = true }
         lastScreenPoll = now
-        if !busy && Date().timeIntervalSince(fetched) > 1 { update(nil,force:false) }
+        // The page asks every 1.5 s; the speaker is asked at most every 2 s (four requests each time).
+        if !busy && Date().timeIntervalSince(fetched) > 2 { update(nil,force:false) }
         return ["rooms":rooms.map { ["id":$0.id,"name":$0.name] },
                 "books":books.map { ["id":$0.id,"name":$0.title] },
                 "room":roomID,"book":bookID,"current":showsProgress,
@@ -358,10 +359,10 @@ final class AudibleFeed {
     }
 }
 
-extension AudibleFeed {
+extension AudiobooksFeed {
     // The launcher stores bitmaps, not live views. Only redraw when an observable
     // change matters. The firmware leaks an upload slot on each asset transfer.
-    func tile() async -> AudibleTile? {
+    func tile() async -> AudiobooksTile? {
         for _ in 0..<40 where busy { try? await Task.sleep(for: .milliseconds(150)) }
         guard !busy, !Task.isCancelled else { return nil }
         if Date().timeIntervalSince(fetched) > 5 {
@@ -372,8 +373,8 @@ extension AudibleFeed {
         }
         guard let book, artID == book.id, !cover.isEmpty else { return nil }
         // A stopped Sonos can retain the chapter while reporting 0:00.
-        // That position does not tell us where Audible will resume.
-        return AudibleTile(book: book.id, image: cover, playing: current && state == "PLAYING",
+        // That position does not tell us where the audiobook service will resume.
+        return AudiobooksTile(book: book.id, image: cover, playing: current && state == "PLAYING",
                            chapter: showsProgress ? index : 0, position: showsProgress ? position : 0,
                            duration: showsProgress ? duration : 0, remaining: showsProgress ? remaining : 0)
     }

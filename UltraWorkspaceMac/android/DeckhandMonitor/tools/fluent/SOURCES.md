@@ -28,6 +28,7 @@ The launcher-icon glyphs of the Deckhand bar apps (every flavor except `claude`)
 | actions | Gear | `gear_3d.png` | https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/Gear/3D/gear_3d.png |
 | connection | Globe with meridians | `globe_with_meridians_3d.png` | https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/Globe%20with%20meridians/3D/globe_with_meridians_3d.png |
 | traffic | Satellite antenna | `satellite_antenna_3d.png` | https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/Satellite%20antenna/3D/satellite_antenna_3d.png |
+| audiobooks | Headphone | `headphone_3d.png` | https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/Headphone/3D/headphone_3d.png |
 | books | Ledger | `ledger_3d.png` | https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/Ledger/3D/ledger_3d.png |
 | climate | Thermometer | `thermometer_3d.png` | https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/Thermometer/3D/thermometer_3d.png |
 | jira | Card index dividers | `card_index_dividers_3d.png` | https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/Card%20index%20dividers/3D/card_index_dividers_3d.png |

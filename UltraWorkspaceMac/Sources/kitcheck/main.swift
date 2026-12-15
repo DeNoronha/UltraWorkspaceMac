@@ -1212,7 +1212,7 @@ do {
     let apk = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("dist/bar-apps/DeckhandMonitor.apk")
     if FileManager.default.fileExists(atPath: apk.path) {
         let info = try ApkInfo.read(apk: apk)
-        check(info.package == "nl.denoronha.deckhand.monitor" && info.versionCode == 18 && info.versionName == "2.7", "apk: DeckhandMonitor.apk manifest = nl.denoronha.deckhand.monitor 2.7 (18)", "\(info)")
+        check(info.package == "nl.denoronha.deckhand.monitor" && info.versionCode == 19 && info.versionName == "2.8", "apk: DeckhandMonitor.apk manifest = nl.denoronha.deckhand.monitor 2.8 (19)", "\(info)")
     } else { print("skip  apk: no dist/bar-apps/DeckhandMonitor.apk here") }
     do { _ = try ApkInfo.parseManifest(Data("<xml/>".utf8)); check(false, "apk: text XML rejected", "") }
     catch { check(true, "apk: text XML rejected", "") }

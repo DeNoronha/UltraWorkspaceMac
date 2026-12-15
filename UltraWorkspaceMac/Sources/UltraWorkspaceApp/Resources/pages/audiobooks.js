@@ -16,7 +16,7 @@ async function send(cmd){
   if(!D || pending || Date.now()-okAt>8000) return;
   pending=true;
   try {
-    const r=await act('/audible/cmd/'+cmd);
+    const r=await act('/audiobooks/cmd/'+cmd);
     if(!r || !r.ok){ message('Busy or selection changed · Try again'); return; }
     panel=''; notice='';
     await poll();
@@ -41,7 +41,7 @@ function button(x,y,w,h,label,fn,primary=false){
 }
 function picker(d){
   const rooms=panel==='room', items=rooms?d.rooms:d.books;
-  txt(rooms?'SONOS  /  ROOM OR GROUP':'AUDIBLE  /  SONOS FAVORITES',28,43,19,amber,'left','700');
+  txt(rooms?'SONOS  /  ROOM OR GROUP':'AUDIOBOOKS  /  SONOS FAVORITES',28,43,19,amber,'left','700');
   button(1094,10,142,54,'Refresh',()=>send('refresh'));
   button(1250,10,146,54,'Close',()=>{panel='';});
   items.slice(offset,offset+6).forEach((item,i)=>{
@@ -62,7 +62,7 @@ function render(d){
     if(art){
       const cover=new Image(), key=art;
       cover.onload=()=>{ if(key===art) image=cover; };
-      cover.src='/audible/'+key+'.jpg';
+      cover.src='/audiobooks/'+key+'.jpg';
     }
   }
   g.save(); rr(20,20,240,240,17,'#282e3d'); g.clip();
@@ -71,10 +71,10 @@ function render(d){
   g.restore();
   const openBooks=()=>{panel='book';offset=0;};
   hits.push({x:20,y:20,w:240,h:240,fn:openBooks});
-  txt('AUDIBLE   /   '+(d.playing?'PLAYING':d.current?'READY':'SONOS FAVORITES'),292,40,17,amber,'left','700');
+  txt('AUDIOBOOKS   /   '+(d.playing?'PLAYING':d.current?'READY':'SONOS FAVORITES'),292,40,17,amber,'left','700');
   const title=b?b.name:d.busy?'Finding audiobooks…':'No audiobook favorites';
   txt(fit(title,753,35,'700'),292,88,35,white,'left','700');
-  const status=(Date.now()<until && notice)||d.error||(!room?'Choose a Sonos room':!b?'Save a book in Sonos Favorites, then refresh':!d.current?'Play loads the Audible bookmark':d.chapter+'   ·   '+clockTime(d.position)+' / '+clockTime(d.duration));
+  const status=(Date.now()<until && notice)||d.error||(!room?'Choose a Sonos room':!b?'Save a book in Sonos Favorites, then refresh':!d.current?'Play loads the bookmark of your audiobook service':d.chapter+'   ·   '+clockTime(d.position)+' / '+clockTime(d.duration));
   txt(fit(status,d.current?490:735,21,'400'),292,130,21,d.error?amber:muted);
   if(d.current) txt(d.remaining>0?clockTime(d.remaining)+' left':clockTime(d.duration-d.position)+' in chapter',1042,130,21,white,'right','600');
   rr(292,151,750,7,3,'#363e50');

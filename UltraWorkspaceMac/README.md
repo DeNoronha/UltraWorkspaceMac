@@ -126,6 +126,7 @@ Deckhand talks to the following hosts and nothing else (no telemetry, no account
 - `gatewayssl.dev.aiks360.com` — the vendor's app and screensaver catalogue, read when the Apps, Screensavers or Installed page refreshes (the bar downloads the packages itself).
 - Only with a Linear key set (Apps → Tasks): `api.linear.app` for the Tasks bar app. The six on-bar apps (Flights, Crypto, Weather, Sun & Moon, Headlines, Verse) fetch their data on the bar itself; the Mac does not contact their services for them.
 - Inbound, while Deckhand runs: the Mac answers the five Mac-data bar apps (Monitor, Claude, Music, Calendar, Tasks) and `/config.json` on TCP 7432, for the selected bar and the Mac itself only (plain HTTP, LAN only; GET and HEAD, plus a few actions over POST that require the `X-Deckhand: action` header — Music transport, Tasks Done), and sends a UDP beacon on port 5320 every 5 s so the apps find it.
+- Only with the Audiobooks bar app open on the bar: Sonos speakers on your LAN (SSDP discovery on UDP 1900, control over HTTP on TCP 1400) and `m.media-amazon.com` for the book's cover.
 - With Wi-Fi ADB on (optional): the local `adb` talks to the bar on TCP 5555 for app installs, the presence-aware screen and the launcher restart. **Bar hardening** (Settings, optional) firewalls the bar so only this Mac can open connections to it; see `docs/SECURITY.md` §8.
 
 Teams / FaceTime / Mail actions on the People page open deep links in the respective apps; Deckhand itself makes no request to those services.

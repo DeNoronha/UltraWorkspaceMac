@@ -9,6 +9,7 @@ A tiny full-screen kiosk app for the Sanytron UltraBar X CoreBar (Android 10, 14
 | crypto | nl.denoronha.deckhand.crypto | Crypto | /crypto |
 | weather | nl.denoronha.deckhand.weather | Weather | /weather |
 | music | nl.denoronha.deckhand.music | Music | /music |
+| audiobooks | nl.denoronha.deckhand.audiobooks | Audiobooks | /audiobooks |
 | calendar | nl.denoronha.deckhand.calendar | Calendar | /calendar |
 | flights | nl.denoronha.deckhand.flights | Flights | /flights |
 | sky | nl.denoronha.deckhand.sky | Sun & Moon | /sky |
@@ -42,7 +43,7 @@ The flavors are declared in `app/build.gradle.kts` (one dimension, `page`); each
 
 A second module, `nl.denoronha.deckhand.home`, versioned on its own (`versionCode 9` / `versionName 1.8` in `home/build.gradle.kts`, mirrored by `AppModel.homeVersion` / `homeVersionCode` in the Mac app). It is a HOME + DEFAULT (and LAUNCHER) activity for the 1424×280 strip: clock and date, a status line that turns green while Deckhand's beacon (UDP 5320) is heard, one tile per installed LAUNCHER activity (Deckhand's seventeen first in their known order, then the rest by label; tap opens, long press opens App info), with Settings and the bar's own launcher (labelled UltraBar) as the last two tiles of the scrolling row (since Home 1.4; before that they were pinned on the right). Back does nothing on the home screen. Since 1.5 the Deckhand apps' tiles are live: while the beacon is heard Home asks the beacon's sender (only an http `base` on the sender's own private address is accepted; since 1.6 only from a beacon signed with the key Deckhand pushed, see *Trusting the Mac* below, and the request carries the key) for `GET /home/glance.json` once a minute, `{"apps": {"<page>": {"line", "tone"?, "badge"?, "temp"?}}}` (built by `BarPages.glance()` from what the feeds already hold, Monitor's CPU line added in `AppModel+Monitor`), and shows `line` under the name (coloured by `tone`: up, down, warn, live), `badge` as a red count on the icon and `temp` on the Weather icon; an answer older than five minutes is dropped. The Calendar icon is drawn by Home itself with today's weekday and date. Nothing else is loaded from the network. The Mac app installs it and switches the bar's home screen from Settings → Bar home screen (`cmd package set-home-activity nl.denoronha.deckhand.home/.HomeActivity`, and `com.ultrabar.launch/.ui.activity.MainActivity` to go back); the bar's own launcher keeps running underneath either way.
 
-## Screensaver, knob and keys, plugin (2.7, Home 1.8; bar launcher 1.0.10)
+## Screensaver, knob and keys, plugin (since 2.7, Home 1.8; bar launcher 1.0.10)
 
 - **Deckhand Screensaver** is the flavor `screensaver`. Only it carries the vendor's screensaver entries (`ULTRABAR_APP_TYPE=screensaver`, protocol, activity, preview picture `drawable-nodpi/screensaver_preview.png` from `tools/make-icons.swift`): the launcher takes an app marked like that off its app cards, so the page apps cannot be screensavers themselves. `MainActivity` shows `apps.screensaver.pages` one after the other, `apps.screensaver.seconds` each (default Weather, Sun & Moon, Verse; 60 s), and finishes on the action `com.ultrabar.screensaver.action.STOP`. Try it: `adb shell am start -n nl.denoronha.deckhand.screensaver/nl.denoronha.deckhand.monitor.MainActivity`, then the same with `-a com.ultrabar.screensaver.action.STOP`.
 - **Knob and keys.** `home/…/PluginService.kt` is a plugin of the bar's launcher (the vendor's `ultrabarx-integration-sdk` 1.1.1 from JitPack, with Netty and Jackson as its guide asks; this is why Home's APK grew to about 9 MB). It subscribes to DOT_KEY and KNOB_KEY and passes each event to the app in front as an ordered broadcast `nl.denoronha.deckhand.MODULE` (extras `module`, `action`, `value` for a turn, `key`/`down`/`repeat` for a key). `MainActivity` listens while it is resumed, only to a sender holding `nl.denoronha.deckhand.permission.MODULE` (signature level, defined by Home), and calls `deckhandModule(e)` in the page (`shell.html`). A page takes part by defining `onKnob(step)`, `onKnobPress()` and/or `onKey(n)`; the result (1 = used) decides whether Home consumes the event or hands it back to the bar. Try it from the shell, which may send it as root: `adb shell am broadcast -a nl.denoronha.deckhand.MODULE --es module KNOB_KEY --es action rotate --ei value 1` prints `result=1` with Teletekst in front and `result=0` with Weather.
@@ -89,11 +90,11 @@ Requires JDK 21, the Android command-line tools with `platforms;android-34`, and
 ```sh
 cd android/DeckhandMonitor
 JAVA_HOME=/opt/homebrew/opt/openjdk@21 ANDROID_HOME=/opt/homebrew/share/android-commandlinetools ./gradlew assembleDebug
-for f in monitor:Monitor claude:Claude crypto:Crypto weather:Weather music:Music audible:Audible calendar:Calendar flights:Flights sky:Sky news:News verse:Verse tasks:Tasks haven:Haven tide:Tide strava:Training cask:Cask schiphol:Schiphol teletekst:Teletekst earth:Earth seo:SEO portfolio:Portfolio status:Status actions:Actions jira:Jira climate:Climate books:Books traffic:Traffic connection:Connection chess:Chess teams:Teams walk:Walk; do cp app/build/outputs/apk/${f%%:*}/debug/app-${f%%:*}-debug.apk ../../dist/bar-apps/Deckhand${f##*:}.apk; done
+for f in monitor:Monitor claude:Claude crypto:Crypto weather:Weather music:Music audiobooks:Audiobooks calendar:Calendar flights:Flights sky:Sky news:News verse:Verse tasks:Tasks haven:Haven tide:Tide strava:Training cask:Cask schiphol:Schiphol teletekst:Teletekst earth:Earth seo:SEO portfolio:Portfolio status:Status actions:Actions jira:Jira climate:Climate books:Books traffic:Traffic connection:Connection chess:Chess teams:Teams walk:Walk; do cp app/build/outputs/apk/${f%%:*}/debug/app-${f%%:*}-debug.apk ../../dist/bar-apps/Deckhand${f##*:}.apk; done
 cp ../../dist/bar-apps/DeckhandMonitor.apk ../../dist/DeckhandMonitor.apk
 ```
 
-`assembleDebug` builds all thirty flavors and Deckhand Home; `assembleClaudeDebug` etc. builds one, `:home:assembleDebug` only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`).
+`assembleDebug` builds all thirty-one page flavors, the screensaver and Deckhand Home; `assembleClaudeDebug` etc. builds one, `:home:assembleDebug` only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`).
 
 The debug-signed APK is fine for the bar (it is an eng build). Kotlin, no Compose, no AndroidX. The Mac app installs these APKs from the Apps page (switch **Installed on the bar**, over Wi-Fi ADB; Settings → Debug bridge turns Wi-Fi ADB on over USB and keeps it on after reboots); `packaging/make-app.sh` bundles whatever is in `dist/bar-apps/` into Deckhand.app, so rebuild here before a release.
 
@@ -115,13 +116,13 @@ adb shell am start -n nl.denoronha.deckhand.weather/nl.denoronha.deckhand.monito
 
 The activity class is `nl.denoronha.deckhand.monitor.MainActivity` in every flavor (only the package differs), so the component name must be written in full. The `url` extra takes precedence over discovery and is remembered like a beacon URL, under the same rule: it must be an http(s) URL on a private LAN address or it is ignored. Logs are tagged `DeckhandMonitor` (`adb logcat -s DeckhandMonitor`).
 
-### Audible on Sonos
+### Audiobooks on Sonos
 
-Build with `./gradlew :app:assembleAudibleDebug`, then copy
-`app/build/outputs/apk/audible/debug/app-audible-debug.apk` to
-`../../dist/bar-apps/DeckhandAudible.apk` before packaging Deckhand.
+Build with `./gradlew :app:assembleAudiobooksDebug`, then copy
+`app/build/outputs/apk/audiobooks/debug/app-audiobooks-debug.apk` to
+`../../dist/bar-apps/DeckhandAudiobooks.apk` before packaging Deckhand.
 Use the same signing key for subsequent Android updates.
-Run `node scripts/test-audible.mjs` from the Mac package root for offline UI checks.
+Run `node scripts/test-audiobooks.mjs` from the Mac package root for offline UI checks.
 
 Keep the matching Mac build open with a paired CoreBar on the same trusted LAN
 as Sonos. Allow local network access. The Mac discovers speakers over SSDP and
@@ -141,11 +142,11 @@ Deckhand Home's module plugin. The touchscreen works independently of Home.
 
 #### Cover card on the vendor launcher
 
-Enable the cover under **Apps → Audible**, select a book, and publish the Deckhand page. When artwork
-is available, the Audible entry becomes a PC_CONTROL button. Its picture
+Enable the cover under **Apps → Audiobooks**, select a book, and publish the Deckhand page. When artwork
+is available, the Audiobooks entry becomes a PC_CONTROL button. Its picture
 contains the selection, playback state, rounded-up minutes left (chapter time
 when the book length is unknown), and a chapter progress strip. A tap asks
-the paired Mac to open only the Audible activity via Wi-Fi ADB. It does not
+the paired Mac to open only the Audiobooks activity via Wi-Fi ADB. It does not
 send a play command. The cover is stored on the device and visible to anyone
 who can see the bar.
 
@@ -153,4 +154,4 @@ The Mac checks for changes every 12 seconds. To limit firmware upload slots,
 the picture changes on selection, play/pause, chapter changes and about every
 10 minutes while playing. If artwork is unavailable at publication, the
 launcher retains a regular app shortcut. To select that shortcut explicitly,
-disable **Apps → Audible → Use audiobook artwork on the CoreBar page** and publish again.
+disable **Apps → Audiobooks → Use audiobook artwork on the CoreBar page** and publish again.
