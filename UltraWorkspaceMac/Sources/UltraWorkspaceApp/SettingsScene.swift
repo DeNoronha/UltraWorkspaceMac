@@ -159,6 +159,7 @@ private struct BarsSettingsPane: View {
 // MARK: Debug Bridge
 
 private struct DebugBridgeSettingsPane: View {
+    @State private var confirmRestart = false
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var settings: AppSettings
 
@@ -177,6 +178,9 @@ private struct DebugBridgeSettingsPane: View {
                 AdbStep(number: 3, title: "Stays on after a reboot", done: stays,
                         status: stays ? "Comes back by itself after a reboot." : barOK ? "Press Keep On After Reboots once." : "Needs step 2 first.")
                 if let m = st.message { StatusLabel(m, .attention) }
+                Button("Restart Mac ADB Server…") { confirmRestart = true }
+                    .disabled(!adbOK || model.adbBusy)
+                    .help("Use this if WiFi ADB is on but the Mac cannot connect.")
                 HStack {
                     Button("Refresh") { model.checkAdb() }.disabled(model.adbBusy)
                     Button("Keep On After Reboots") { model.makeWifiAdbPersistent() }
@@ -214,6 +218,11 @@ private struct DebugBridgeSettingsPane: View {
             }
         }
         .formStyle(.grouped)
+        .confirmationDialog("Restart the Mac ADB server?", isPresented: $confirmRestart) {
+            Button("Restart Mac ADB Server") { model.checkAdb(restartServer: true) }
+        } message: {
+            Text("This briefly disconnects all Android devices using ADB on this Mac. Deckhand will then try to reconnect to the selected CoreBar.")
+        }
         .frame(height: 520)
         .onAppear { if model.adbStatus.checkedAt == nil { model.checkAdb() } }
     }

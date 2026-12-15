@@ -113,6 +113,11 @@ struct AdbBridge {
         return nil
     }
 
+    func restartServer() async -> Bool {
+        guard await execute(["kill-server"], timeout: 8).status == 0 else { return false }
+        return await execute(["start-server"], timeout: 8).status == 0
+    }
+
     func connect() async -> Bool {
         let out = await run(["connect", device], timeout: 8)
         return out.contains("connected to")
@@ -219,15 +224,19 @@ struct AdbBridge {
     }
 
     private func run(_ args: [String], timeout: TimeInterval) async -> String {
+        await execute(args, timeout: timeout).output
+    }
+
+    private func execute(_ args: [String], timeout: TimeInterval) async -> (output: String, status: Int32) {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .utility).async {
                 let p = Process(); p.executableURL = URL(fileURLWithPath: path); p.arguments = args
                 let pipe = Pipe(); p.standardOutput = pipe; p.standardError = pipe
-                do { try p.run() } catch { cont.resume(returning: ""); return }
+                do { try p.run() } catch { cont.resume(returning: ("", -1)); return }
                 let deadline = DispatchWorkItem { if p.isRunning { p.terminate() } }
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
                 let data = pipe.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit(); deadline.cancel()
-                cont.resume(returning: String(decoding: data, as: UTF8.self))
+                cont.resume(returning: (String(decoding: data, as: UTF8.self), p.terminationStatus))
             }
         }
     }

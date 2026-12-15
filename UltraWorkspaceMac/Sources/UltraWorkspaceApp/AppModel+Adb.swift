@@ -15,17 +15,28 @@ struct AdbStatus: Sendable {
 
 extension AppModel {
     /// Refresh the status: adb present, `adb connect ip:5555`, persist property, USB devices.
-    func checkAdb() {
+    func checkAdb(restartServer: Bool = false) {
         guard !adbBusy else { return }
         adbBusy = true
         Task {
             defer { adbBusy = false }
             var st = AdbStatus(adbPath: AdbBridge.find(), checkedAt: Date())
             guard let adb = st.adbPath else { st.message = "adb is not installed on this Mac: brew install --cask android-platform-tools"; adbStatus = st; return }
+            if restartServer {
+                let bridge = AdbBridge(path: adb, ip: ipForSelected() ?? "")
+                guard await bridge.restartServer() else {
+                    st.message = "Could not restart the Mac ADB server."
+                    adbStatus = st
+                    return
+                }
+            }
             st.usbSerials = await AdbBridge.usbSerials(adb: adb)
             if let ip = ipForSelected() {
                 let b = AdbBridge(path: adb, ip: ip)
                 st.wifi = await b.connect()
+                if restartServer && st.wifi != true {
+                    st.message = "The Mac ADB server restarted, but the CoreBar did not reconnect."
+                }
                 if st.wifi == true {
                     let state = await b.state()
                     st.unauthorized = state.contains("unauthorized")
