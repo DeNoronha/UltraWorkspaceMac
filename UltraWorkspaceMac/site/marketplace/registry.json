@@ -106,7 +106,7 @@
       "package": "nl.denoronha.deckhand.audiobooks",
       "version": "2.8",
       "versionCode": 19,
-      "summary": "Your audiobooks on Sonos: the books under Sonos Favorites with cover, chapter progress, play and pause, 30 seconds back or on and the volume, on the room or group you choose. Play continues where you stopped on your phone. Needs Sonos on the Mac's network; no sign-in.",
+      "summary": "Your audiobooks on Sonos: the books under Sonos Favorites with cover, chapter progress, play and pause, 30 seconds back or on and the volume, on the room or group you choose. Play continues where you stopped on your phone. Needs Sonos on the Mac's network; no sign-in. Contributed by Mascaren-da-Gonozal.",
       "icon": "../assets/img/icons/audiobooks.png",
       "requires": {
         "deckhand": ">=0.7.5",
