@@ -10,6 +10,8 @@ struct SettingsWindowView: View {
         TabView(selection: $tab) {
             GeneralSettingsPane()
                 .tabItem { Label("General", systemImage: "gearshape") }.tag(SettingsTab.general)
+            AppearanceSettingsPane()
+                .tabItem { Label("Appearance", systemImage: "circle.lefthalf.filled") }.tag(SettingsTab.appearance)
             LocationSettingsPane()
                 .tabItem { Label("Location & Units", systemImage: "location") }.tag(SettingsTab.location)
             BarsSettingsPane()
@@ -43,6 +45,71 @@ private struct GeneralSettingsPane: View {
         }
         .formStyle(.grouped)
         .frame(height: 220)
+    }
+}
+
+// MARK: Appearance
+
+enum DeckhandAppearance: String, CaseIterable {
+    case system = "System"
+    case light = "Light"
+    case dark = "Dark"
+    case custom = "Custom"
+
+    static let modeKey = "appearanceMode"
+    static let baseKey = "appearanceCustomDark"
+    static let accentKey = "appearanceCustomAccent"
+    static let defaultAccent = 0x007AFF
+
+    @MainActor static func apply() {
+        let defaults = UserDefaults.standard
+        let mode = defaults.string(forKey: modeKey).flatMap(Self.init(rawValue:)) ?? .system
+        let appearance: NSAppearance.Name?
+        switch mode {
+        case .system: appearance = nil
+        case .light: appearance = .aqua
+        case .dark: appearance = .darkAqua
+        case .custom: appearance = defaults.bool(forKey: baseKey) ? .darkAqua : .aqua
+        }
+        NSApplication.shared.appearance = appearance.flatMap { NSAppearance(named: $0) }
+    }
+
+    static func color(_ rgb: Int) -> Color {
+        Color(.sRGB, red: Double((rgb >> 16) & 255) / 255,
+              green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
+    }
+}
+
+private struct AppearanceSettingsPane: View {
+    @AppStorage(DeckhandAppearance.modeKey) private var mode: DeckhandAppearance = .system
+    @AppStorage(DeckhandAppearance.baseKey) private var customDark = false
+    @AppStorage(DeckhandAppearance.accentKey) private var accent = DeckhandAppearance.defaultAccent
+
+    private var accentColor: Binding<Color> {
+        Binding(get: { DeckhandAppearance.color(accent) }, set: { value in
+            guard let color = NSColor(value).usingColorSpace(.sRGB) else { return }
+            func byte(_ component: CGFloat) -> Int { Int((min(1, max(0, component)) * 255).rounded()) }
+            accent = (byte(color.redComponent) << 16) | (byte(color.greenComponent) << 8) | byte(color.blueComponent)
+        })
+    }
+
+    var body: some View {
+        Form {
+            Picker("Appearance", selection: $mode) {
+                ForEach(DeckhandAppearance.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            if mode == .custom {
+                Picker("Base appearance", selection: $customDark) {
+                    Text("Light").tag(false)
+                    Text("Dark").tag(true)
+                }
+                ColorPicker("Accent color", selection: accentColor, supportsOpacity: false)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(height: 220)
+        .onChange(of: mode) { _ in DeckhandAppearance.apply() }
+        .onChange(of: customDark) { _ in DeckhandAppearance.apply() }
     }
 }
 
