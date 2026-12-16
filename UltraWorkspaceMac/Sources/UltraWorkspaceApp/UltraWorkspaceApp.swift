@@ -7,8 +7,16 @@ struct UltraWorkspaceApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage(MacPresence.key) private var presence: MacPresence = .dock
 
+    @AppStorage(DeckhandAppearance.modeKey) private var appearance: DeckhandAppearance = .system
+    @AppStorage(DeckhandAppearance.accentKey) private var customAccent = DeckhandAppearance.defaultAccent
+
+    private var accent: Color? {
+        appearance == .custom ? DeckhandAppearance.color(customAccent) : nil
+    }
+
     init() {
         Snapshots.runIfRequested()   // dev only: DECKHAND_SNAPSHOTS=<folder> writes page screenshots and quits (Snapshots.swift)
+        DeckhandAppearance.apply()
         // Scroll bars always visible in this app (per-app override of the system "Show scroll bars" setting).
         UserDefaults.standard.set("Always", forKey: "AppleShowScrollBars")
         let a = CommandLine.arguments
@@ -22,6 +30,8 @@ struct UltraWorkspaceApp: App {
         // The window menu lists it as "Deckhand"; the title bar shows the page (navigationTitle).
         WindowGroup("Deckhand", id: MainWindow.id) {
             ContentView()
+                .tint(accent)
+                .accentColor(accent)
                 .environmentObject(appDelegate.model)
                 .environmentObject(appDelegate.settings)
                 .onChange(of: presence) { MacPresence.applyDockIcon($0) }
@@ -43,17 +53,23 @@ struct UltraWorkspaceApp: App {
 
         Settings {
             SettingsWindowView()
+                .tint(accent)
+                .accentColor(accent)
                 .environmentObject(appDelegate.model)
                 .environmentObject(appDelegate.settings)
         }
 
         Window("Deckhand Help", id: HelpWindow.id) {
             HelpView()
+                .tint(accent)
+                .accentColor(accent)
         }
         .defaultSize(width: 760, height: 560)
 
         Window("People", id: PeopleWindow.id) {
-            PeopleView().environmentObject(appDelegate.contacts)
+            PeopleView()
+                .tint(accent)
+                .accentColor(accent).environmentObject(appDelegate.contacts)
         }
         .defaultSize(width: 520, height: 480)
         // The menu bar icon is an AppKit status item owned by AppDelegate (applyMenuBarIcon).

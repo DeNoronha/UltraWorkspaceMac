@@ -385,7 +385,7 @@ extension DetailsDisclosure where Content == Text {
 
 /// The panes of the Settings window (⌘,).
 enum SettingsTab: String, CaseIterable {
-    case general, location, bars, debugBridge, privacy
+    case general, appearance, location, bars, debugBridge, privacy
     static let key = "settingsTab"
 }
 
