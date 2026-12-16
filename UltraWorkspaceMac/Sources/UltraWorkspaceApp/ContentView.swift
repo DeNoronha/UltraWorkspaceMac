@@ -43,6 +43,7 @@ struct MainWindowLayout: View {
         }
         // The widest minimum is a library page: sidebar (200) + list (240) + detail (320). 1200 before 2026-11-15, with Activity.
         .frame(minWidth: 760, minHeight: 480)
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .automatic) { ConnectionBadge() }
         }
