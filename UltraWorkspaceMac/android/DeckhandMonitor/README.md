@@ -90,11 +90,11 @@ Requires JDK 21, the Android command-line tools with `platforms;android-34`, and
 ```sh
 cd android/DeckhandMonitor
 JAVA_HOME=/opt/homebrew/opt/openjdk@21 ANDROID_HOME=/opt/homebrew/share/android-commandlinetools ./gradlew assembleDebug
-for f in monitor:Monitor claude:Claude crypto:Crypto weather:Weather music:Music audiobooks:Audiobooks calendar:Calendar flights:Flights sky:Sky news:News verse:Verse tasks:Tasks haven:Haven tide:Tide strava:Training cask:Cask schiphol:Schiphol teletekst:Teletekst earth:Earth seo:SEO portfolio:Portfolio status:Status actions:Actions jira:Jira climate:Climate books:Books traffic:Traffic connection:Connection chess:Chess teams:Teams walk:Walk; do cp app/build/outputs/apk/${f%%:*}/debug/app-${f%%:*}-debug.apk ../../dist/bar-apps/Deckhand${f##*:}.apk; done
+for f in monitor:Monitor claude:Claude crypto:Crypto weather:Weather music:Music xcode:Xcode audiobooks:Audiobooks calendar:Calendar flights:Flights sky:Sky news:News verse:Verse tasks:Tasks haven:Haven tide:Tide strava:Training cask:Cask schiphol:Schiphol teletekst:Teletekst earth:Earth seo:SEO portfolio:Portfolio status:Status actions:Actions jira:Jira climate:Climate books:Books traffic:Traffic connection:Connection chess:Chess teams:Teams walk:Walk; do cp app/build/outputs/apk/${f%%:*}/debug/app-${f%%:*}-debug.apk ../../dist/bar-apps/Deckhand${f##*:}.apk; done
 cp ../../dist/bar-apps/DeckhandMonitor.apk ../../dist/DeckhandMonitor.apk
 ```
 
-`assembleDebug` builds all thirty-one page flavors, the screensaver and Deckhand Home; `assembleClaudeDebug` etc. builds one, `:home:assembleDebug` only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`).
+`assembleDebug` builds all page flavors, the screensaver and Deckhand Home; `assembleClaudeDebug` etc. builds one, `:home:assembleDebug` only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`).
 
 The debug-signed APK is fine for the bar (it is an eng build). Kotlin, no Compose, no AndroidX. The Mac app installs these APKs from the Apps page (switch **Installed on the bar**, over Wi-Fi ADB; Settings → Debug bridge turns Wi-Fi ADB on over USB and keeps it on after reboots); `packaging/make-app.sh` bundles whatever is in `dist/bar-apps/` into Deckhand.app, so rebuild here before a release.
 
@@ -155,3 +155,16 @@ the picture changes on selection, play/pause, chapter changes and about every
 10 minutes while playing. If artwork is unavailable at publication, the
 launcher retains a regular app shortcut. To select that shortcut explicitly,
 disable **Apps → Audiobooks → Use audiobook artwork on the CoreBar page** and publish again.
+
+
+### Xcode Build & Test
+
+Run these commands from `android/DeckhandMonitor` with the JDK and Android SDK configured as above.
+
+```sh
+./gradlew :app:assembleXcodeDebug
+mkdir -p ../../dist/bar-apps
+cp app/build/outputs/apk/xcode/debug/app-xcode-debug.apk ../../dist/bar-apps/DeckhandXcode.apk
+```
+
+Bundle the Mac app after copying the APK. See the [usage guide](../../docs/XCODE-BUILD-AND-TEST.md) for installation, Xcode setup, and bar controls.

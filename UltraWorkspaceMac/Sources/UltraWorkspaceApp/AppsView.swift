@@ -19,6 +19,7 @@ struct AppsView: View {
         case "earth": return "globe.europe.africa"
         case "seo": return "chart.line.uptrend.xyaxis"
         case "portfolio": return "chart.pie"
+        case "xcode": return "hammer"
         case "actions": return "gearshape.2"
         case "jira": return "rectangle.split.3x1"
         case "climate": return "thermometer.sun"
@@ -43,6 +44,7 @@ struct AppsView: View {
         case "monitor": return "This Mac, live: CPU history, memory, network up and down, disk and the clock."
         case "claude": return "Which terminal needs you: every Claude Code session of the last hour, the waiting ones pulsing orange, with the project name and what it last said."
         case "crypto": return "Your coins with today's chart — the same coins as the cube's Crypto cards."
+        case "xcode": return "Run Xcode builds and tests on this Mac and see their results on the bar."
         case "weather": return "The weather now plus three days, for your location."
         case "audiobooks": return "Your audiobooks on Sonos: the books you saved under Sonos Favorites (Audible and other services Sonos plays), with the cover, the chapter and its progress, play and pause, 30 seconds back or on, and the volume. Choose a room or group on the bar; Play picks the book up where you stopped on your phone. Needs Sonos on this Mac's network, no sign-in."
         case "music": return "What Music is playing: album art, title, play/pause, next and previous."
@@ -247,6 +249,7 @@ struct AppsView: View {
     /// The app's own settings. Apps that mirror a cube card share that card's settings.
     @ViewBuilder private func appSettings(_ page: String) -> some View {
         switch page {
+        case "xcode": XcodeBuildSettings()
         case "audiobooks":
             Section {
                 Toggle("Use audiobook artwork on the CoreBar page", isOn: $settings.audiobooksCover)
