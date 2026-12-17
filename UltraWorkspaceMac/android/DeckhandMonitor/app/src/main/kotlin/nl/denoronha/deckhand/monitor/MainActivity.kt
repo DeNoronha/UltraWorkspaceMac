@@ -322,6 +322,11 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun version(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun claimLongPress() {
+            if (BuildConfig.PAGE == "xcode") main.post { main.removeCallbacks(longPressFinish) }
+        }
     }
 
     // ---- long press anywhere finishes -------------------------------------------------------
