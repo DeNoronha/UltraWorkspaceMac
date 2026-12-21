@@ -25,10 +25,12 @@ Use the CoreBar to build a project, run tests, and open the results on the paire
 
 In **Choose Tests**, tap a plan to select the whole plan. Hold a plan to list its enabled individual tests. Tap an individual test to select it, then use **Run Tests** or close the picker and short-tap **Tests**. The selection appears below the destination. If an individual selection is unavailable after restarting Deckhand, hold its plan again to refresh the list.
 
+The status panel shows the date and time a build or test run finished, alongside its duration.
+
 If plans are missing, check that you entered the test scheme rather than an app-only scheme. Deckhand discovers plans from the shared scheme file in the selected project or workspace. For a workspace with a scheme stored in a member project, try selecting that project if it can build and test independently. **Run All Tests** respects Xcode’s enabled tests and the configured destination.
 
 ## Run and capture a Mac app
 
 - **Run** opens an existing macOS app build. Start with **Build** if Deckhand cannot find an already built app.
-- **Stop** and **Relaunch** control the running instance of the selected build.
+- **Stop** and **Relaunch** control the running instance of the selected build. A successful Run or Relaunch shows **Run executed** and the app’s launch date and time.
 - **Screenshot** saves the visible app window to `~/Pictures/Deckhand Screenshots`. Enable **Copy screenshots to clipboard** in the Mac app’s Xcode settings to also copy the PNG. If macOS denies capture, grant the Deckhand build access under **System Settings → Privacy & Security → Screen & System Audio Recording**, then reopen Deckhand.

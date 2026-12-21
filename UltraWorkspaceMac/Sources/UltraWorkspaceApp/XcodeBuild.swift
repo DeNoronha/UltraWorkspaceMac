@@ -154,6 +154,7 @@ final class XcodeBuildFeed {
 
     private var process: Process?
     private var started: Date?
+    private var completed: Date?
     private var elapsed = 0
     private var state = "idle"
     private var action = ""
@@ -201,6 +202,7 @@ final class XcodeBuildFeed {
                  "name": $0.configuration.project.deletingPathExtension().lastPathComponent,
                  "scheme": $0.configuration.scheme, "destination": $0.configuration.destination]
             },
+            "completed": completed?.formatted(date: .numeric, time: .shortened) ?? "",
             "elapsed": started.map { max(0, Int(Date().timeIntervalSince($0))) } ?? elapsed
         ]
     }
@@ -235,6 +237,7 @@ final class XcodeBuildFeed {
             defaults.set(selection.scheme, forKey: "xcodeBarScheme")
             defaults.set(selection.destination, forKey: "xcodeBarDestination")
             defaults.set(selection.testScheme, forKey: "xcodeBarTestScheme")
+            completed = nil
             state = "idle"; action = ""; elapsed = 0; detail = ""; diagnostic = nil
             return true
         }
@@ -248,6 +251,7 @@ final class XcodeBuildFeed {
         let testChoice = (configuration.testChoices + catalogTests).first { $0.command == request }
         if request.hasPrefix("test-") && !allTests && testChoice == nil { return false }
         if command == "test", configuration.hasTests == false {
+            completed = nil
             action = "test"
             state = "idle"
             detail = "No tests available for this scheme."
@@ -303,11 +307,13 @@ final class XcodeBuildFeed {
                 Task { @MainActor in
                     guard let self else { return }
                     var passed = succeeded
+                    var launchedAt: Date?
                     var detail = ""
                     if succeeded && command == "run" {
                         if let application = await Task.detached(operation: {
                             Self.builtMacApplication(in: settingsURL)
-                        }).value, await self.openApplication(application) {
+                        }).value, let runningApp = await self.openApplication(application) {
+                            launchedAt = runningApp.launchDate ?? Date()
                             self.resolvedConfiguration = configuration
                             self.resolvedApplication = application
                             detail = "Opened \(application.deletingPathExtension().lastPathComponent) on the Mac."
@@ -321,8 +327,10 @@ final class XcodeBuildFeed {
                             detail = "This scheme has no tests. Add a test target in Xcode’s Edit Scheme → Test."
                         }
                     }
-                    self.elapsed = self.started.map { max(0, Int(Date().timeIntervalSince($0))) } ?? 0
+                    let finishedAt = Date()
+                    self.elapsed = self.started.map { max(0, Int(finishedAt.timeIntervalSince($0))) } ?? 0
                     self.started = nil
+                    self.completed = command == "run" ? launchedAt : finishedAt
                     self.process = nil
                     if command == "build" && passed {
                         self.nextResolution = .distantPast
@@ -348,6 +356,7 @@ final class XcodeBuildFeed {
             try job.run()
             process = job
             lastConfiguration = configuration
+            completed = nil
             started = Date()
             state = "running"
             action = command
@@ -355,6 +364,7 @@ final class XcodeBuildFeed {
             if command != "run" { report = nil; diagnostic = nil }
         } catch {
             try? FileManager.default.removeItem(at: directory)
+            completed = nil
             state = "failed"
             action = command
             detail = "Could not start xcodebuild. Check the active Xcode installation."
@@ -363,6 +373,7 @@ final class XcodeBuildFeed {
     }
 
     private func runAllTestPlans(_ plans: [String], configuration: Configuration) {
+        completed = nil
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("Deckhand-Xcode-" + UUID().uuidString, isDirectory: true)
         do {
@@ -431,8 +442,10 @@ final class XcodeBuildFeed {
                     }
                 }
             }
-            elapsed = started.map { max(0, Int(Date().timeIntervalSince($0))) } ?? 0
+            let finishedAt = Date()
+            elapsed = started.map { max(0, Int(finishedAt.timeIntervalSince($0))) } ?? 0
             started = nil
+            completed = finishedAt
             process = nil
             state = cancelRequested ? "cancelled" : failed == 0 ? "passed" : "failed"
             detail = cancelRequested ? "Stopped after starting \(attempted) of \(plans.count) plans."
@@ -540,15 +553,16 @@ final class XcodeBuildFeed {
         return job.terminationStatus == 0 ? Self.builtMacApplication(in: data) : nil
     }
 
-    private func openApplication(_ url: URL) async -> Bool {
+    private func openApplication(_ url: URL) async -> NSRunningApplication? {
         let options = NSWorkspace.OpenConfiguration()
-        return (try? await NSWorkspace.shared.openApplication(at: url, configuration: options)) != nil
+        return try? await NSWorkspace.shared.openApplication(at: url, configuration: options)
     }
 
     private func changeApplication(_ command: String) -> Bool {
         guard process == nil, !listingTests, !changingApplication, !capturing, let app = controlledApp,
               let url = app.bundleURL else { return false }
         changingApplication = true
+        let requestedAt = Date()
         Task {
             defer { changingApplication = false }
             guard app.terminate() else {
@@ -563,7 +577,19 @@ final class XcodeBuildFeed {
                 return
             }
             if command == "relaunch" {
-                detail = await openApplication(url) ? "Relaunched on the Mac." : "Could not relaunch the built app."
+                if let runningApp = await openApplication(url) {
+                    action = "run"
+                    state = "passed"
+                    completed = runningApp.launchDate ?? Date()
+                    elapsed = max(0, Int(Date().timeIntervalSince(requestedAt)))
+                    detail = "Relaunched on the Mac."
+                } else {
+                    action = "run"
+                    state = "failed"
+                    completed = nil
+                    elapsed = max(0, Int(Date().timeIntervalSince(requestedAt)))
+                    detail = "Could not relaunch the built app."
+                }
             } else {
                 detail = "Stopped the app on the Mac."
             }

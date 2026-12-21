@@ -144,9 +144,12 @@ function render(d) {
   }
   rr(1052, 20, 338, 115, 16, '#202d40');
   const action = d.action ? d.action[0].toUpperCase() + d.action.slice(1) + ' · ' : '';
-  txt(action + (labels[d.state] || 'Ready'), 1076, 62, 25, accent[d.state] || '#7dd3fc', 'left', '700');
+  const completed = d.completed || '';
+  const status = d.action === 'run' && d.state === 'passed' ? 'Run executed' : action + (labels[d.state] || 'Ready');
+  txt(status, 1076, completed ? 53 : 62, 25, accent[d.state] || '#7dd3fc', 'left', '700');
   const seconds = d.elapsed || 0;
-  txt(Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's', 1076, 105, 22, '#c5d5e8');
+  txt(Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's', 1076, completed ? 84 : 105, 22, '#c5d5e8');
+  if (completed) txt(widthText(completed, 290, 18, '400'), 1076, 113, 18, '#aabbd0');
   const detail = Date.now() < noticeUntil ? 'Action unavailable. Check Deckhand on the Mac.' : d.detail || '';
   if (detail) txt(widthText(detail, 1345, 16, '400'), 32, 177, 16, d.state === 'failed' ? '#fca5a5' : '#c5d5e8');
 
