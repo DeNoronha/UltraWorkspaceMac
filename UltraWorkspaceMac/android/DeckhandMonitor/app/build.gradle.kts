@@ -35,6 +35,7 @@ android {
             Triple("crypto", "nl.denoronha.deckhand.crypto", "Crypto"),
             Triple("weather", "nl.denoronha.deckhand.weather", "Weather"),
             Triple("music", "nl.denoronha.deckhand.music", "Music"),
+            Triple("xcode", "nl.denoronha.deckhand.xcode", "Xcode Build & Test"),
             Triple("audiobooks", "nl.denoronha.deckhand.audiobooks", "Audiobooks"),
             Triple("calendar", "nl.denoronha.deckhand.calendar", "Calendar"),
             Triple("flights", "nl.denoronha.deckhand.flights", "Flights"),

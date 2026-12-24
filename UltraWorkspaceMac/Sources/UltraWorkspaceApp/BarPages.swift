@@ -16,7 +16,7 @@ import UltraBarKit
 @MainActor
 final class BarPages {
     /// Pages whose data comes from this Mac through `route` (Monitor's samples are served by `AppModel.startBarDataServer`).
-    nonisolated static let macPages: Set<String> = ["claude", "music", "audiobooks", "calendar", "tasks", "haven", "strava", "cask", "schiphol", "seo", "portfolio", "actions", "jira", "climate", "books", "traffic", "connection", "chess", "teams", "walk"]
+    nonisolated static let macPages: Set<String> = ["xcode", "claude", "music", "audiobooks", "calendar", "tasks", "haven", "strava", "cask", "schiphol", "seo", "portfolio", "actions", "jira", "climate", "books", "traffic", "connection", "chess", "teams", "walk"]
     nonisolated static let packagePrefix = "nl.denoronha.deckhand."
     nonisolated static func package(for page: String) -> String { packagePrefix + page }
     /// Pages whose bar app fetches its own data on the bar: the APK carries the page and the feeds, and gets only
@@ -85,6 +85,7 @@ final class BarPages {
     let jira = JiraFeed()
     /// The house's heating (tado) and the Netatmo station for the Climate app, refreshed while it is on the bar.
     let climate = ClimateFeed()
+    let xcode = XcodeBuildFeed()
     /// The e-Boekhouden administration's bank, results and open invoices for the Books app, refreshed while it is on the bar.
     let audiobooks = AudiobooksFeed()
     let books = BooksFeed()
@@ -440,6 +441,10 @@ final class BarPages {
             let accepted = DispatchQueue.main.sync { MainActor.assumeIsolated { self.audiobooks.submit(parts[2]) } }
             return accepted ? .json(["ok": true]) : MonitorServer.Response("409 Conflict", type: "text/plain", body: Data())
         }
+        if page == "xcode", parts.count == 3, parts[1] == "cmd" {
+            let accepted = DispatchQueue.main.sync { MainActor.assumeIsolated { self.xcode.submit(parts[2]) } }
+            return accepted ? .json(["ok": true]) : MonitorServer.Response("409 Conflict", type: "text/plain", body: Data())
+        }
         if page == "tasks", parts.count == 3, parts[1] == "done" {
             // The bar marks an issue done: Deckhand moves it to the team's Done state and drops it from the list.
             // Only an issue this Mac served on the Tasks page (L6): the full-access key must not close any issue by UUID.
@@ -549,6 +554,7 @@ final class BarPages {
 
     private func data(_ page: String) -> [String: Any] {
         switch page {
+        case "xcode": return xcode.snapshot()
         case "claude": return claude
         case "audiobooks": return audiobooks.snapshot()
         case "music": return music
