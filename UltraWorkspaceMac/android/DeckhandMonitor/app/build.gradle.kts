@@ -9,8 +9,8 @@ android {
     defaultConfig {
         minSdk = 29
         targetSdk = 34
-        versionCode = 19
-        versionName = "2.8"
+        versionCode = 20
+        versionName = "2.9"
     }
 
     buildFeatures {
@@ -65,7 +65,7 @@ android {
             Triple("screensaver", "nl.denoronha.deckhand.screensaver", "Deckhand Screensaver"),
         )
         // These fetch their own data on the bar (1.9): page and feeds in the APK, only config.json from the Mac.
-        val onBar = setOf("flights", "crypto", "weather", "sky", "news", "verse", "tide", "teletekst", "earth", "status")
+        val onBar = setOf("flights", "crypto", "weather", "sky", "news", "verse", "tide", "teletekst", "earth", "status", "chess")
         for ((flavor, appId, label) in pages) {
             create(flavor) {
                 dimension = "page"

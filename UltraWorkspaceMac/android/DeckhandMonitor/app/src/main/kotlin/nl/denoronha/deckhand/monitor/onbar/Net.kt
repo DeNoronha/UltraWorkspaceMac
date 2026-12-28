@@ -5,6 +5,7 @@ import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ExecutorService
@@ -55,7 +56,20 @@ internal class BarConfig(
     val news: String, val radiusKm: Int,
     val raw: String,
 ) {
+    /** The settings [page] depends on, the same text for the same settings however the document was written (pushed or
+     *  fetched, keys in any order), so another app's setting does not make this page's answer outdated. */
+    fun settingsOf(page: String): String {
+        val app = try { JSONObject(raw).optJSONObject("apps")?.optJSONObject(page) } catch (_: Exception) { null }
+        return listOf(lat, lon, place, metric, clock24h, coins, currency, news, radiusKm, canonical(app)).joinToString("|")
+    }
+
     companion object {
+        private fun canonical(v: Any?): String = when (v) {
+            is JSONObject -> v.keys().asSequence().sorted().joinToString(",", "{", "}") { it + ":" + canonical(v.opt(it)) }
+            is JSONArray -> (0 until v.length()).joinToString(",", "[", "]") { canonical(v.opt(it)) }
+            else -> v.toString()
+        }
+
         private const val PREFS = "onbar"
         private const val KEY = "config"
         private const val KEY_IP = "iploc"
@@ -119,28 +133,92 @@ internal class BarConfig(
  * that a request always gets the last answer at once and a stale one triggers a refresh in the background.
  * A change of [key] (new config, a new day) counts as stale and is waited for, so the page never shows the
  * old place or coins after Deckhand changed them.
+ *
+ * With a [file] the last good answer is also kept on disk, so an app that starts without internet (or a bar that
+ * was restarted) shows it again for up to [keepMs]; [ageS] tells the page how old it is. Only an answer to the same
+ * settings is read back. An answer that is not [good] (the source said no and there is nothing to show) never
+ * replaces a good one for the same settings, in memory or on disk.
  */
-internal class Feed(private val ttlMs: Long, private val compute: (BarConfig) -> JSONObject?) {
-    @Volatile private var value: JSONObject? = null
-    @Volatile private var at = 0L
-    @Volatile private var key: String? = null
+internal class Feed(
+    private val ttlMs: Long,
+    private val file: File? = null,
+    private val keepMs: Long = 0,
+    private val good: (JSONObject) -> Boolean = { true },
+    private val compute: (BarConfig) -> JSONObject?,
+) {
+    /** [settings]: the settings the answer belongs to; [key]: those plus whatever else makes it outdated (the day). */
+    private class Kept(val json: JSONObject, val at: Long, val key: String, val settings: String, val good: Boolean)
+
+    @Volatile private var kept: Kept? = null
+    @Volatile private var triedAt = 0L
+    private var restored = false
+    private var savedAt = 0L
+    private var savedKey: String? = null
     private val refreshing = AtomicBoolean(false)
 
-    fun get(cfg: BarConfig, k: String = cfg.raw): JSONObject {
-        val v = value
-        if (v == null || key != k) {
-            synchronized(this) { if (value == null || key != k) refresh(cfg, k) }
-            return value ?: JSONObject()
+    fun get(cfg: BarConfig, settings: String = cfg.raw, k: String = settings): JSONObject {
+        if (kept == null) restore(settings)
+        val v = kept
+        if (v == null || v.key != k) {
+            synchronized(this) { if (kept?.key != k) refresh(cfg, settings, k) }
+            return kept?.json ?: JSONObject()
         }
-        if (System.currentTimeMillis() - at > ttlMs && refreshing.compareAndSet(false, true)) {
-            pool.execute { try { refresh(cfg, k) } finally { refreshing.set(false) } }
+        val now = System.currentTimeMillis()
+        // A failed refresh is tried again after half a minute at most, however long a good answer lasts.
+        if (now - v.at > ttlMs && now - triedAt > minOf(ttlMs, RETRY_MS) && refreshing.compareAndSet(false, true)) {
+            pool.execute { try { refresh(cfg, settings, k) } finally { refreshing.set(false) } }
         }
-        return v
+        return v.json
     }
 
-    private fun refresh(cfg: BarConfig, k: String) {
-        val r = try { compute(cfg) } catch (e: Exception) { Log.w(TAG, "feed failed", e); null }
-        if (r != null) { value = r; at = System.currentTimeMillis(); key = k }
+    /** The age in seconds of what [get] gives, once it is clearly overdue; null while it is fresh. */
+    fun ageS(): Long? {
+        val v = kept?.takeIf { it.good } ?: return null
+        val age = System.currentTimeMillis() - v.at
+        return if (age > maxOf(3 * ttlMs, OVERDUE_MS)) age / 1000 else null
+    }
+
+    private fun refresh(cfg: BarConfig, settings: String, k: String) {
+        triedAt = System.currentTimeMillis()
+        val r = try { compute(cfg) } catch (e: Exception) { Log.w(TAG, "feed failed", e); null } ?: return
+        val ok = good(r)
+        val old = kept
+        if (!ok && old != null && old.good && old.settings == settings) return
+        val v = Kept(r, if (ok) System.currentTimeMillis() else 0L, k, settings, ok)
+        kept = v
+        if (ok) save(v)
+    }
+
+    @Synchronized private fun restore(settings: String) {
+        if (restored || kept != null) return
+        restored = true
+        val f = file ?: return
+        if (!f.exists()) return
+        try {
+            val o = JSONObject(f.readText(Charsets.UTF_8))
+            val at = o.getLong("at")
+            // A time in the future: the bar's clock was wrong then or is now; the age would mean nothing.
+            if (o.getString("settings") != settings || System.currentTimeMillis() - at !in 0..keepMs) return
+            kept = Kept(o.getJSONObject("json"), at, o.getString("key"), settings, true)
+        } catch (e: Exception) { Log.w(TAG, "Ignoring the unreadable ${f.name}: ${e.message}") }
+    }
+
+    /** At most every five minutes for the same settings, to spare the flash; written aside first, so never half. */
+    @Synchronized private fun save(v: Kept) {
+        val f = file ?: return
+        if (v.key == savedKey && v.at - savedAt < SAVE_EVERY_MS) return
+        try {
+            f.parentFile?.mkdirs()
+            val tmp = File(f.path + ".tmp")
+            tmp.writeText(JSONObject().put("settings", v.settings).put("key", v.key).put("at", v.at).put("json", v.json).toString(), Charsets.UTF_8)
+            if (tmp.renameTo(f)) { savedAt = v.at; savedKey = v.key } else tmp.delete()
+        } catch (e: Exception) { Log.w(TAG, "Could not keep ${f.name}: ${e.message}") }
+    }
+
+    private companion object {
+        const val RETRY_MS = 30_000L
+        const val OVERDUE_MS = 5 * 60_000L
+        const val SAVE_EVERY_MS = 5 * 60_000L
     }
 }
 

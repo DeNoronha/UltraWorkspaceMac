@@ -43,7 +43,7 @@ struct AppsView: View {
         case "monitor": return "This Mac, live: CPU history, memory, network up and down, disk and the clock."
         case "claude": return "Which terminal needs you: every Claude Code session of the last hour, the waiting ones pulsing orange, with the project name and what it last said."
         case "crypto": return "Your coins with today's chart — the same coins as the cube's Crypto cards."
-        case "weather": return "The weather now plus three days, for your location."
+        case "weather": return "The weather now plus three days, for your location, and whether it will rain in the next two hours. Tap for the rain radar (KNMI, in and around the Netherlands)."
         case "audiobooks": return "Your audiobooks on Sonos: the books you saved under Sonos Favorites (Audible and other services Sonos plays), with the cover, the chapter and its progress, play and pause, 30 seconds back or on, and the volume. Choose a room or group on the bar; Play picks the book up where you stopped on your phone. Needs Sonos on this Mac's network, no sign-in."
         case "music": return "What Music is playing: album art, title, play/pause, next and previous."
         case "calendar": return "Today and the next two days from the calendars you pick."

@@ -7,7 +7,7 @@ A tiny full-screen kiosk app for the Sanytron UltraBar X CoreBar (Android 10, 14
 | monitor | nl.denoronha.deckhand.monitor | Monitor | /monitor |
 | claude | nl.denoronha.deckhand.claude | Claude | /claude |
 | crypto | nl.denoronha.deckhand.crypto | Crypto | /crypto |
-| weather | nl.denoronha.deckhand.weather | Weather | /weather |
+| weather | nl.denoronha.deckhand.weather | Weather | /weather (on the bar: Open-Meteo, and the rain radar from KNMI, `onbar/RainFeed.kt`) |
 | music | nl.denoronha.deckhand.music | Music | /music |
 | audiobooks | nl.denoronha.deckhand.audiobooks | Audiobooks | /audiobooks |
 | calendar | nl.denoronha.deckhand.calendar | Calendar | /calendar |
@@ -29,7 +29,7 @@ A tiny full-screen kiosk app for the Sanytron UltraBar X CoreBar (Android 10, 14
 | actions | nl.denoronha.deckhand.actions | GitHub Actions | /actions (from the Mac: your workflow runs with a read-only token, `ActionsFeed.swift`) |
 | jira | nl.denoronha.deckhand.jira | Jira Board | /jira (from the Mac: one board's columns and cards with your Atlassian API token, `JiraFeed.swift`) |
 | connection | nl.denoronha.deckhand.connection | Connection | /connection (from the Mac: the path to the internet hop by hop, a verdict, and an ASUS router, `ConnectionFeed.swift`) |
-| chess | nl.denoronha.deckhand.chess | Chess | /chess (from the Mac: Chess.com ratings, daily and recent games with the board, the puzzle of the day, `ChessFeed.swift`) |
+| chess | nl.denoronha.deckhand.chess | Chess | /chess (on the bar: Chess.com ratings, daily and recent games with the board, the puzzle of the day, `onbar/ChessFeed.kt` and `onbar/Chess.kt`; the Mac's `ChessFeed.swift` only for Home's tile and older bar apps) |
 | teams | nl.denoronha.deckhand.teams | Teams | /teams (from the Mac: the next meetings from the Mac's calendars with Join, and a speed dial; taps open Teams on the Mac, `TeamsFeed.swift`) |
 | walk | nl.denoronha.deckhand.walk | Walk | /walk (from the Mac: when the dog's next walk is due, the free gaps in the Mac's calendars and the rain from Open-Meteo; Going now / Back home are logged on the Mac, `WalkFeed.swift`) |
 | screensaver | nl.denoronha.deckhand.screensaver | Deckhand Screensaver | no page of its own: the bar's screensaver (2.7), shows the pages named in `apps.screensaver` of the settings in turn; its manifest additions are in `app/src/screensaver/AndroidManifest.xml` |
@@ -37,7 +37,7 @@ A tiny full-screen kiosk app for the Sanytron UltraBar X CoreBar (Android 10, 14
 | books | nl.denoronha.deckhand.books | Books | /books (from the Mac: e-Boekhouden balances, results and open invoices with your API token, `BooksFeed.swift`) |
 | climate | nl.denoronha.deckhand.climate | Climate | /climate (from the Mac: tado heating, read and set, and the Netatmo station, `ClimateFeed.swift`) |
 
-The flavors are declared in `app/build.gradle.kts` (one dimension, `page`); each sets `applicationId`, the `app_name` string and `BuildConfig.PAGE`. All thirty share one version: `versionCode 18` / `versionName 2.7` in `app/build.gradle.kts`, which must move together with `AppModel.barAppsVersion` in the Mac app (the Apps page compares the bar's copy against it) and the `version` fields in `site/marketplace/registry.json`. The shared code lives in `src/main`; everything icon-related per flavor lives in `src/<flavor>/res/` and is generated (see below).
+The flavors are declared in `app/build.gradle.kts` (one dimension, `page`); each sets `applicationId`, the `app_name` string and `BuildConfig.PAGE`. All thirty share one version: `versionCode 20` / `versionName 2.9` in `app/build.gradle.kts`, which must move together with `AppModel.barAppsVersion` in the Mac app (the Apps page compares the bar's copy against it) and the `version` fields in `site/marketplace/registry.json`. The shared code lives in `src/main`; everything icon-related per flavor lives in `src/<flavor>/res/` and is generated (see below).
 
 ## Deckhand Home (`home/`)
 

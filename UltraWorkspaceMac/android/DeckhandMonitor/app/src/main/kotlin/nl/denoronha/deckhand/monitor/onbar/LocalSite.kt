@@ -25,11 +25,12 @@ import java.util.concurrent.TimeUnit
  *
  *  - `/<page>`                    the Mac's `shell.html` + `<page>.js`, or `monitor.html` (APK assets, the same files Deckhand serves)
  *
- * On-bar pages (flights, crypto, weather, sky, news, verse, tide, teletekst, earth, status) also get their data here:
+ * On-bar pages (flights, crypto, weather, sky, news, verse, tide, teletekst, earth, status, chess) also get their data here:
  *  - `/<page>/data.json`          [Feeds], fetched by the bar itself and cached ([Feed])
- *  - `/flights/tile/z/x/y.png`    OpenStreetMap tiles, toned down like the Mac's `MapTiles`, cached 30 days
+ *  - `/weather/rain.json`, `/weather/rain/<run>/<minutes>.png`  the rain of the next two hours and its map ([RainFeed])
+ *  - `/flights/tile/z/x/y.png` (and `/weather/tile/…`)    OpenStreetMap tiles, toned down like the Mac's `MapTiles`, cached 30 days
  *
- * Mac pages (monitor, claude, music, calendar, tasks, haven, strava, cask, schiphol, seo, portfolio, actions, jira, climate, books, traffic, connection, chess, teams, walk) show what only the Mac knows, so their data requests are
+ * Mac pages (monitor, claude, music, calendar, tasks, haven, strava, cask, schiphol, seo, portfolio, actions, jira, climate, books, traffic, connection, teams, walk) show what only the Mac knows, so their data requests are
  * passed on to Deckhand's data API at the address its beacon names ([macBase]): `/monitor/stats.json`,
  * `/<page>/data.json`, `/music/art.jpg`, and the actions (POST `/music/cmd/…`, `/tasks/done/…`, `/climate/heat/…`, `/climate/schedule`, `/teams/join/<key>`, `/teams/call/<n>/<mode>`, `/walk/<start|back|done|undo>`, with the
  * `X-Deckhand: action` header the Mac requires), each with the per-bar `X-Deckhand-Key` Deckhand pushed ([MacLink]).
@@ -39,24 +40,35 @@ internal class LocalSite(private val ctx: Context, private val page: String, pri
     companion object {
         const val HOST = "deckhand.invalid"
         const val ORIGIN = "https://$HOST"
+        private const val DAY_MS = 86_400_000L
+        /** On a data answer that is overdue (no internet, or shown from disk): its age in seconds, for shell.html. */
+        private const val AGE_HEADER = "X-Deckhand-Age"
         private const val TILE_MAX_AGE_MS = 30L * 86_400_000
         /** A forwarded answer larger than this is cut off and refused (the Mac's data is a few kB). */
         private const val MAX_FORWARD_BYTES = 2_000_000
     }
 
     private val feed: Feed? = when (page) {
-        "flights" -> Feed(10_000, Feeds::flights)
-        "crypto" -> Feed(120_000, Feeds::crypto)
-        "weather" -> Feed(900_000, Feeds::weather)
-        "sky" -> Feed(60_000, Feeds::sky)
-        "news" -> Feed(600_000, Feeds::news)
-        "verse" -> Feed(3_600_000, Feeds::verse)
-        "tide" -> Feed(600_000, TideFeed::tide)
-        "teletekst" -> Feed(60_000, TeletekstFeed::teletekst)   // each NOS page has its own, longer cache
-        "earth" -> Feed(60_000, EarthFeed::earth)               // aircraft, earthquakes and satellites each have their own cache
-        "status" -> Feed(60_000, StatusFeed::status)            // each status page has its own, longer cache
+        // Not kept on disk: where aircraft were, what is worked out here, and a service that was up an hour ago.
+        "flights" -> Feed(10_000) { Feeds.flights(it) }
+        "sky" -> Feed(60_000) { Feeds.sky(it) }
+        "status" -> Feed(60_000) { StatusFeed.status(it) }      // each status page has its own, longer cache
+        // The last good answer is kept on disk, for as long as it still means something.
+        "crypto" -> Feed(120_000, onDisk(), DAY_MS) { Feeds.crypto(it) }
+        "weather" -> Feed(900_000, onDisk(), DAY_MS, { it.has("temp") }) { Feeds.weather(it) }
+        "news" -> Feed(600_000, onDisk(), 3 * DAY_MS) { Feeds.news(it) }
+        "verse" -> Feed(3_600_000, onDisk(), 7 * DAY_MS) { Feeds.verse(it) }
+        "tide" -> Feed(600_000, onDisk(), DAY_MS) { TideFeed.tide(it) }
+        "teletekst" -> Feed(60_000, onDisk(), DAY_MS, { !it.has("error") }) { TeletekstFeed.teletekst(it) }   // each NOS page has its own, longer cache
+        "earth" -> Feed(60_000, onDisk(), DAY_MS, { it.has("aircraft") || it.has("quakes") }) { EarthFeed.earth(it) }   // each source has its own cache
+        "chess" -> Feed(85_000, onDisk(), 14 * DAY_MS, { it.optBoolean("complete") || !it.optBoolean("hasUser") }) { ChessFeed.chess(it) }   // likewise
         else -> null
     }
+
+    /** Weather's rain of the next two hours: asked apart from the forecast, so it never holds that up. */
+    private val rain: Feed? = if (page == "weather") Feed(600_000) { RainFeed.rain(it) } else null
+
+    private fun onDisk() = File(ctx.filesDir, "feeds/$page.json")
 
     /** `http://<mac>:7432`, from the beacon (and remembered across restarts); null until a Mac was heard. */
     @Volatile var macBase: String? = null
@@ -85,12 +97,17 @@ internal class LocalSite(private val ctx: Context, private val page: String, pri
             when {
                 parts == listOf(page) -> text(shell(), "text/html")
                 feed == null -> forward(parts, uri.encodedQuery, method)
-                parts == listOf(page, "data.json") && feed != null -> {
+                parts == listOf(page, "data.json") -> {
                     val c = cfg()
-                    val key = if (page == "verse") Feeds.verseReference() + c.raw else c.raw
-                    text(feed.get(c, key).toString(), "application/json")
+                    val settings = c.settingsOf(page)
+                    val key = if (page == "verse") Feeds.verseReference() + settings else settings
+                    val body = feed.get(c, settings, key).toString()
+                    text(body, "application/json", feed.ageS()?.let { mapOf(AGE_HEADER to it.toString()) } ?: emptyMap())
                 }
-                page == "flights" && parts.size == 5 && parts[1] == "tile" -> tile(parts[2].toIntOrNull(), parts[3].toIntOrNull(), parts[4].removeSuffix(".png").toIntOrNull())
+                rain != null && parts == listOf(page, "rain.json") -> { val c = cfg(); text(rain.get(c, c.settingsOf(page)).toString(), "application/json") }
+                page == "weather" && parts.size == 4 && parts[1] == "rain" ->
+                    RainFeed.picture(parts[2].toLongOrNull(), parts[3].removeSuffix(".png").toIntOrNull())?.let(::png) ?: notFound()
+                (page == "flights" || page == "weather") && parts.size == 5 && parts[1] == "tile" -> tile(parts[2].toIntOrNull(), parts[3].toIntOrNull(), parts[4].removeSuffix(".png").toIntOrNull())
                 else -> notFound()
             }
         } catch (e: Exception) {
@@ -149,8 +166,8 @@ internal class LocalSite(private val ctx: Context, private val page: String, pri
             .also { shellCache = it }
     }
 
-    private fun text(body: String, type: String) = WebResourceResponse(type, "utf-8", 200, "OK",
-        mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)))
+    private fun text(body: String, type: String, headers: Map<String, String> = emptyMap()) = WebResourceResponse(type, "utf-8", 200, "OK",
+        mapOf("Cache-Control" to "no-store") + headers, ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)))
 
     private fun notFound() = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 

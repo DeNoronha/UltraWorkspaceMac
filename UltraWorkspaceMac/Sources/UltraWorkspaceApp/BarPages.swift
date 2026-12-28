@@ -16,12 +16,13 @@ import UltraBarKit
 @MainActor
 final class BarPages {
     /// Pages whose data comes from this Mac through `route` (Monitor's samples are served by `AppModel.startBarDataServer`).
+    /// Chess fetches its own since bar apps 2.9; its route stays for a bar that still has an older one.
     nonisolated static let macPages: Set<String> = ["claude", "music", "audiobooks", "calendar", "tasks", "haven", "strava", "cask", "schiphol", "seo", "portfolio", "actions", "jira", "climate", "books", "traffic", "connection", "chess", "teams", "walk"]
     nonisolated static let packagePrefix = "nl.denoronha.deckhand."
     nonisolated static func package(for page: String) -> String { packagePrefix + page }
     /// Pages whose bar app fetches its own data on the bar: the APK carries the page and the feeds, and gets only
     /// its settings from this Mac (pushed over ADB, or read as `/config.json`).
-    nonisolated static let onBar: Set<String> = ["flights", "crypto", "weather", "sky", "news", "verse", "tide", "teletekst", "earth", "status"]
+    nonisolated static let onBar: Set<String> = ["flights", "crypto", "weather", "sky", "news", "verse", "tide", "teletekst", "earth", "status", "chess"]
 
     private var claude: [String: Any] = ["sessions": [], "tokens": "", "active": 0, "waiting": 0]
     private var calendar: [String: Any] = ["days": []]
@@ -133,7 +134,8 @@ final class BarPages {
         })
         chess.start(user: { [weak self] in self?.settings?.chessUser ?? "" }, showPuzzle: { [weak self] in self?.settings?.chessPuzzle ?? true }, wanted: { [weak self] in
             guard let self, !self.dormant else { return false }
-            return model.barAppVersion("chess") != nil || (self.lastHit["chess"].map { Date().timeIntervalSince($0) < 600 } ?? false)
+            // The app reads Chess.com itself; this Mac only for Home's tile, and for a bar app from before 2.9.
+            return (model.barAppVersion("chess") != nil && self.homeWanted) || (self.lastHit["chess"].map { Date().timeIntervalSince($0) < 600 } ?? false)
         })
         teams.start(calendars: { [weak self] in self?.settings?.teamsCalendars ?? [] }, allMeetings: { [weak self] in self?.settings?.teamsAllMeetings ?? true },
                     contacts: { [weak self] in self?.settings?.teamsContacts ?? [] }, wanted: { [weak self] in
@@ -328,7 +330,7 @@ final class BarPages {
     ///     {"v":2, "location":{"lat","lon","place"}, "units":{"metric","clock24h"},
     ///      "apps":{"flights":{"radiusKm"}, "crypto":{"coins":[…],"currency"}, "news":{"source"}, "weather":{}, "sky":{}, "verse":{},
     ///              "tide":{"stations":[{"code","name","tide"}…]}, "teletekst":{"pages":[{"page","stories"}…],"interval"}, "earth":{"minMag","center"},
-    ///              "status":{"services":[id…]}, "screensaver":{"pages":[page…],"seconds"}}}
+    ///              "status":{"services":[id…]}, "chess":{"user","puzzle"}, "screensaver":{"pages":[page…],"seconds"}}}
     ///
     /// An app section may carry its own `location` to override the shared one. Deckhand pushes the document to the
     /// on-bar apps over the debug bridge whenever it changes (`am broadcast … --es config64`, accepted only from the
@@ -347,6 +349,7 @@ final class BarPages {
                 "teletekst": TeletekstPages.configSection(),   // the pages from teletekst.json (Apps → Teletekst)
                 "earth": ["minMag": settings.earthMinMag, "center": settings.earthCenter],
                 "status": ["services": CloudStatus.sanitize(settings.statusServices)],   // Apps → Cloud Status
+                "chess": ["user": Chess.cleanUsername(settings.chessUser) ?? "", "puzzle": settings.chessPuzzle] as [String: Any],   // Apps → Chess
                 // Apps → Screensaver: the pages Deckhand Screensaver shows in turn, and for how long each.
                 "screensaver": ["pages": settings.screensaverPages.isEmpty ? AppModel.screensaverDefaultPages : settings.screensaverPages,
                                 "seconds": settings.screensaverSeconds],

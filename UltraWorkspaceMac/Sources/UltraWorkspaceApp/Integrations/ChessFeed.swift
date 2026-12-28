@@ -53,7 +53,10 @@ final class ChessFeed: ObservableObject {
                     self.reset(for: name)
                 }
                 let active = !self.me.isEmpty && !self.unknown && wanted()
-                if active, (self.rateUntil ?? .distantPast) <= Date() || self.forced { self.forced = false; await self.refresh() }
+                // Asked for by hand (Check Username): also while nothing else needs this feed. Cleared either way, or the wait below would never wait.
+                let asked = self.forced && !self.me.isEmpty
+                self.forced = false
+                if asked || active && (self.rateUntil ?? .distantPast) <= Date() { await self.refresh() }
                 var wait: Double = active ? 90 : 600
                 if active, let r = self.rateUntil, r > Date() { wait = max(30, r.timeIntervalSinceNow + 2) }
                 await self.wake.wait(wait) { self.forced || (Chess.cleanUsername(user()) ?? "") != self.me || (!self.me.isEmpty && !self.unknown && wanted()) != active }
