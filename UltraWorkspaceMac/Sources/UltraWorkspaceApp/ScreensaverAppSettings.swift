@@ -12,7 +12,7 @@ struct ScreensaverAppSettings: View {
             Picker("Next page every", selection: $settings.screensaverSeconds) {
                 ForEach(AppModel.screensaverIntervals, id: \.self) { s in Text(s < 60 ? "\(s) seconds" : s == 60 ? "1 minute" : "\(s / 60) minutes").tag(s) }
             }
-            ForEach(AppModel.barAppPages.filter { $0.page != AppModel.screensaverPage }, id: \.page) { app in
+            ForEach(AppModel.barAppPages.filter { $0.page != AppModel.screensaverPage && $0.page != "kiosk" }, id: \.page) { app in
                 Toggle(app.label, isOn: Binding(
                     get: { chosen.contains(app.page) },
                     set: { on in

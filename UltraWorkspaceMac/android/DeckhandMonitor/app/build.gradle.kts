@@ -61,6 +61,7 @@ android {
             Triple("chess", "nl.denoronha.deckhand.chess", "Chess"),
             Triple("teams", "nl.denoronha.deckhand.teams", "Teams"),
             Triple("walk", "nl.denoronha.deckhand.walk", "Walk"),
+            Triple("kiosk", "nl.denoronha.deckhand.kiosk", "Kiosk Browser"),
             // Not a page of its own: the bar's screensaver, showing the pages Deckhand names (src/screensaver).
             Triple("screensaver", "nl.denoronha.deckhand.screensaver", "Deckhand Screensaver"),
         )

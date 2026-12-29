@@ -81,7 +81,7 @@ extension AppModel {
         ("connection", "Connection", "DeckhandConnection"),
         ("chess", "Chess", "DeckhandChess"),
         ("teams", "Teams", "DeckhandTeams"),
-        ("walk", "Walk", "DeckhandWalk"),
+        ("walk", "Walk", "DeckhandWalk"), ("kiosk", "Kiosk Browser", "DeckhandKiosk"),
         (screensaverPage, "Screensaver", "DeckhandScreensaver")]
     /// Deckhand Screensaver (bar apps 2.7): not a page of its own but the bar's screensaver, showing other apps' pages
     /// in turn. The bar's launcher lists it under screensavers and never as an app card, so it has no card and is not
