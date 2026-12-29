@@ -193,7 +193,7 @@ struct CardSettingsSections: View {
                 Toggle("Notify me when a session waits for me", isOn: $settings.claudeNotifyWaiting)
             } header: { Text("Claude Code") } footer: { Footnote("Anthropic publishes no per-plan limits, so the % is against your own budget; 0 shows no %.") }
         case .homeAssistant:
-            HomeAssistantCardSettings()
+            HomeAssistantSettings()
         case .picture:
             Section("Picture") {
                 LabeledContent("Picture") {

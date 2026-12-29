@@ -16,6 +16,7 @@ import com.ultrabar.plugin.model.ActionSummary
 import com.ultrabar.plugin.model.ActionsPayload
 import com.ultrabar.plugin.model.CallPayload
 import com.ultrabar.plugin.model.RegisterPayload
+import nl.denoronha.deckhand.monitor.R
 
 class HomeAssistantService : Service() {
     companion object {

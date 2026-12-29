@@ -70,7 +70,7 @@ let flavors: [Flavor] = [
     Flavor(name: "walk", top: "84cc16", bottom: "14532d", glyphColor: "ffffff", glyph: .fluent("paw_prints_3d.png")),
     Flavor(name: "screensaver", top: "5b4bc4", bottom: "17123f", glyphColor: "ffffff", glyph: .fluent("crescent_moon_3d.png")),
     Flavor(name: "home", resDir: "home/src/main/res", top: "4b5a78", bottom: "1c2436", glyphColor: "ffffff", glyph: .house),
-    Flavor(name: "home-assistant", resDir: "vivocube/src/main/res", top: "225e81", bottom: "122639", glyphColor: "38bdf8", glyph: .homeAssistant),
+    Flavor(name: "homeassistant", top: "225e81", bottom: "122639", glyphColor: "38bdf8", glyph: .homeAssistant),
 ]
 
 // density name -> scale factor (mdpi = 1 px per dp). The CoreBar is an mdpi screen (160 dpi) and its launcher draws

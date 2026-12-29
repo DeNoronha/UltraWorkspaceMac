@@ -163,7 +163,7 @@ struct AppsView: View {
                             let version = model.homeAssistantAppVersion
                             LibraryRow(title: "Home Assistant", caption: version, installed: version != nil,
                                        busy: model.homeAssistantAppBusy != nil, updateAvailable: model.homeAssistantAppNeedsUpdate) {
-                                AppIcon(url: Self.bundledIcon("vivocube"), title: "Home Assistant", fallback: "house", size: 22)
+                                AppIcon(url: Self.bundledIcon("homeassistant"), title: "Home Assistant", fallback: "house", size: 22)
                             }.tag(AppModel.homeAssistantAppPackage)
                         }
                         if market.isEmpty, !showsHomeAssistant { Text(model.link.isConnected ? (model.storeApps.isEmpty ? "Press Refresh to load the catalogue." : "Nothing in the catalogue.") : "Connect to the bar to list them.").font(.callout).foregroundStyle(.secondary) }
@@ -359,7 +359,7 @@ struct AppsView: View {
             Section {
                 DetailTitle(title: "Home Assistant", version: version,
                             tag: update.map { ("Update \($0)", .update) } ?? (version != nil ? ("On the bar", .ok) : ("Not installed", .info))) {
-                    AppIcon(url: Self.bundledIcon("vivocube"), title: "Home Assistant", fallback: "house", size: 52)
+                    AppIcon(url: Self.bundledIcon("homeassistant"), title: "Home Assistant", fallback: "house", size: 52)
                 }
                 Text("Control your Home Assistant lights and switches from the CoreBar.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
