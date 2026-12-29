@@ -45,7 +45,7 @@
     <div class="container">
       <p class="eyebrow">Bar apps <span class="sep">·</span> version 2.6 <span class="sep">·</span> ship with Deckhand</p>
       <h1>The whole bar, moving.</h1>
-      <p class="lede">The CoreBar's own cards are small and static. A bar app takes the full 1424 × 280 screen and refreshes as often as once a second. Since 2.0 every app carries its own page; the ones that use only public data fetch it themselves and run with the Mac off, the others ask the Mac for what only the Mac knows.</p>
+      <p class="lede">The CoreBar's own cards are small and static. A bar app takes the full 1424 × 280 screen and refreshes as often as once a second. Each app carries its own page. Some connect directly to their data sources and run with the Mac off. The others ask Deckhand for data from the Mac.</p>
     </div>
   </section>
 
@@ -347,11 +347,29 @@
     </div>
   </section>
 
+  <section class="section" id="home-assistant">
+    <div class="container">
+      <div class="section-head">
+        <h2>Home Assistant</h2>
+        <p class="lede">See and control your Home Assistant lights and switches on the CoreBar.</p>
+      </div>
+      <article class="app">
+        <div class="icon"><img src="../assets/img/icons/home-assistant.png" alt=""></div>
+        <div class="body">
+          <p>Find Home Assistant in Apps in Deckhand and install it on the CoreBar. Enter your Home Assistant URL and long-lived access token. Add your lights and switches under Entities, then click Save to CoreBar. If Deckhand prompts you, enter the verification code shown on the bar.</p>
+          <p>Tap the Home Assistant icon to open the dashboard. Tap a tile to turn its light or switch on or off. Four tiles fit across the bar. Swipe horizontally for the rest. The background service starts at boot and connects directly to Home Assistant.</p>
+          <p class="meta">nl.denoronha.deckhand.vivocube</p>
+        </div>
+        <div class="shot"><img src="../assets/img/screens/bar-home-assistant.png" alt="Home Assistant showing four controllable light and switch tiles on the CoreBar" loading="lazy"></div>
+      </article>
+    </div>
+  </section>
+
   <section class="section" id="vivocube-home-assistant">
     <div class="container">
       <div class="section-head">
-        <p class="eyebrow">VivoCube card preview</p>
-        <h2>Home Assistant</h2>
+        <p class="eyebrow">VivoCube card</p>
+        <h2>Home Assistant on VivoCube</h2>
         <p class="lede">Pick a light or switch and give its on and off states their own icon.</p>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:1rem">
@@ -359,13 +377,12 @@
         <img src="../assets/img/screens/cube-home-assistant-off.png" alt="Office light off" width="240" height="240" loading="lazy">
       </div>
       <ol>
-        <li>In Deckhand, open Bar System → VivoCube Helper and install it on the CoreBar.</li>
-        <li>In Deckhand, open VivoCube → Card settings → Home Assistant.</li>
-        <li>Enter your Home Assistant base URL and a long-lived access token, then test from the Mac and choose a light or switch.</li>
+        <li>Install and configure the <a href="#home-assistant">Home Assistant app</a> on the CoreBar.</li>
+        <li>Open the Home Assistant card settings and choose one of the lights or switches you added in Apps.</li>
         <li>Pick the light or switch icon, or upload a separate image for on and off.</li>
-        <li>Verify the helper’s setup code displayed on the CoreBar, then send the card to the cube.</li>
+        <li>Send the card to the cube.</li>
       </ol>
-      <p>VivoCube Helper runs on the CoreBar with either home screen. It follows Home Assistant changes, with a five-minute refresh as a fallback. Physical tap control still requires a launcher binding and hardware verification. Deckhand’s timed card rotation runs on the Mac.</p>
+      <p>The CoreBar app follows Home Assistant changes, with a five-minute refresh as a fallback. Wired taps work while the Home Assistant card is visible. Wireless taps require a launcher binding. Deckhand’s timed card rotation runs on the Mac.</p>
       <p><a href="../assets/img/icons/home-assistant-mdi.txt">Material Design Icons license</a></p>
     </div>
   </section>

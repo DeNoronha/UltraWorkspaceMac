@@ -7,36 +7,55 @@ struct VivoCubeView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var settings: AppSettings
     @Environment(\.undoManager) private var undo
-    let module: AttachedModule
+    let module: AttachedModule?
     @StateObject private var ui = UI()
     private final class UI: ObservableObject { @Published var confirmRestart = false }
 
     var body: some View {
         Form {
-            DeviceStatusSection(kind: .cube) {
-                ProgressRow(progress: model.cubeProgress, lastAt: model.lastCubeSentAt, idle: "Sent")
+            if module != nil {
+                DeviceStatusSection(kind: .cube) {
+                    ProgressRow(progress: model.cubeProgress, lastAt: model.lastCubeSentAt, idle: "Sent")
+                }
+                twin
+                cards
+            } else {
+                Section("No VivoCube found") {
+                    Text("Wake the CoreBar and VivoCube, then look again.").foregroundStyle(.secondary)
+                    Button { model.refreshModules() } label: {
+                        Label(model.isWorking ? "Looking for Modules…" : "Find Modules", systemImage: "magnifyingglass")
+                    }
+                    .disabled(model.isWorking)
+                }
             }
-            twin
-            cards
-            switching
-            maintenance
+            if let module {
+                switching
+                maintenance(serial: module.serial)
+                    .sheet(isPresented: $model.showingVivoWiFi) { VivoWiFiSheet(serial: module.serial).environmentObject(model) }
+            }
         }
         .formStyle(.grouped)
         .navigationSubtitle("Up to \(AppModel.maxVivoLayers) cards, one at a time")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { model.sendToCube(settings: settings) } label: { Label("Send to Cube", systemImage: "arrow.up.circle") }
-                    .labelStyle(.titleAndIcon)
-                    .prominentAction()
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(settings.vivoCards.isEmpty || model.cubeProgress.isRunning || model.isWorking || homeAssistantSetupIncomplete)
-                    .help("Draw the cards, upload them as one package and show card 1 (⌘↩)")
-            }.accentToolbarItem()
+            if module != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { model.sendToCube(settings: settings) } label: { Label("Send to Cube", systemImage: "arrow.up.circle") }
+                        .labelStyle(.titleAndIcon)
+                        .prominentAction()
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .disabled(settings.vivoCards.isEmpty || model.cubeProgress.isRunning || model.isWorking || homeAssistantSetupIncomplete)
+                        .help("Draw the cards, upload them as one package and show card 1 (⌘↩)")
+                }.accentToolbarItem()
+            }
         }
-        .onAppear { model.selectedModuleSerial = module.serial }
-        .sheet(isPresented: $model.showingVivoWiFi) { VivoWiFiSheet(serial: module.serial).environmentObject(model) }
+        .onAppear {
+            if let module { model.selectedModuleSerial = module.serial }
+        }
+        .onChange(of: module?.serial) { serial in
+            if let serial { model.selectedModuleSerial = serial }
+        }
         .alert("Restart the cube?", isPresented: $ui.confirmRestart) {
-            Button("Restart", role: .destructive) { model.restartCube(serial: module.serial) }
+            Button("Restart", role: .destructive) { if let module { model.restartCube(serial: module.serial) } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("The cube goes dark for about 20 seconds and comes back on its current card.") }
     }
@@ -44,12 +63,20 @@ struct VivoCubeView: View {
     // MARK: Twin — the card the device says it is on
 
     private var showingLayer: Int { model.vivoLayerShowing ?? (model.vivoLayerIndex + 1) }
+    private var showingImage: NSImage? {
+        if showingLayer == model.lastPublishedHomeAssistantLayer, let widget = model.vivoWidgetShowing,
+           let preview = model.vivoHomeAssistantWidgetImages[widget] {
+            return preview
+        }
+        return model.vivoLayerImages[showingLayer]
+    }
+
     private var twin: some View {
         Section("On the cube now") {
             HStack(alignment: .center, spacing: 20) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black)
-                    if let img = model.vivoLayerImages[showingLayer] {
+                    if let img = showingImage {
                         Image(nsImage: img).resizable().interpolation(.high)
                             .frame(width: 150, height: 150).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                             .opacity(model.vivoScreenOn == false ? 0.25 : (model.cubePackageStale ? 0.3 : 1))
@@ -173,26 +200,26 @@ struct VivoCubeView: View {
 
     // MARK: Maintenance
 
-    private var maintenance: some View {
+    private func maintenance(serial: String) -> some View {
         Section {
-            Picker("Cube screen", selection: Binding(get: { model.vivoScreenOn ?? true }, set: { model.setCubeScreen(on: $0, serial: module.serial) })) {
+            Picker("Cube screen", selection: Binding(get: { model.vivoScreenOn ?? true }, set: { model.setCubeScreen(on: $0, serial: serial) })) {
                 Text("On").tag(true); Text("Off").tag(false)
             }
             .pickerStyle(.segmented)
             .help(model.vivoScreenOn == false ? "The screen stays off until you switch it on here." : "")
             LabeledContent("Wi\u{2011}Fi") {
-                let w = model.vivoWiFi[module.serial] ?? nil
+                let w = model.vivoWiFi[serial] ?? nil
                 Text(w.map { ($0.isCoreBarHotspot ? "CoreBar hotspot" : $0.ssid) + " · " + model.cubeWiFiLabel } ?? "Not read yet")
                     .foregroundStyle(.secondary)
             }
             HStack {
-                Button("Refresh") { model.refreshVivoWiFi(serial: module.serial); Task { await model.refreshDeviceState() } }
+                Button("Refresh") { model.refreshVivoWiFi(serial: serial); Task { await model.refreshDeviceState() } }
                     .keyboardShortcut("r", modifiers: .command)
                     .help("Ask the cube again what it shows and which Wi\u{2011}Fi it is on (⌘R)")
                 Button("Set Cube Wi\u{2011}Fi…") { model.showingVivoWiFi = true }.disabled(model.isWorking)
-                Button("Fix Black Screen") { model.recoverVivoDisplay(serial: module.serial) }
+                Button("Fix Black Screen") { model.recoverVivoDisplay(serial: serial) }
                     .help("Turns the screen on and points the cube at card 1.")
-                Button("Send Test Picture") { model.sendPanelSizeTest(serial: module.serial, size: 240) }
+                Button("Send Test Picture") { model.sendPanelSizeTest(serial: serial, size: 240) }
                     .help("Uploads a test pattern: a quick way to see whether uploads reach the cube.")
                 Button("Restart Cube…") { ui.confirmRestart = true }
             }

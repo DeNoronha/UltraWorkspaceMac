@@ -45,14 +45,50 @@ final class AppSettings: ObservableObject {
     /// Image file for the "Picture" card (copied into Application Support).
     @Published var vivoPicturePath: String = "" { didSet { save() } }
     @Published var homeAssistantCard = HomeAssistantCardConfiguration() { didSet { save() } }
+    @Published private(set) var homeAssistantEntities: [HomeAssistantEntitySelection] = []
     @Published private(set) var homeAssistantToken = ""
 
     var homeAssistantCardReady: Bool {
-        guard (try? homeAssistantCard.connection(token: homeAssistantToken)) != nil else { return false }
+        guard homeAssistantEntities.contains(where: { $0.id == homeAssistantCard.entityID }),
+              (try? homeAssistantCard.connection(token: homeAssistantToken)) != nil else { return false }
         return homeAssistantCard.iconMode != .custom || (
             HomeAssistantCardAssets.hasImage(named: homeAssistantCard.onImage) &&
             HomeAssistantCardAssets.hasImage(named: homeAssistantCard.offImage)
         )
+    }
+
+    func addHomeAssistantEntities(_ selections: [HomeAssistantEntitySelection]) {
+        let entities = Self.uniqueHomeAssistantEntities(homeAssistantEntities + selections)
+        guard entities.count <= HomeAssistantEntitySelection.maximumConfiguredCount, entities != homeAssistantEntities else { return }
+        homeAssistantEntities = entities
+        save()
+    }
+
+    func removeHomeAssistantEntity(id: String) {
+        guard let index = homeAssistantEntities.firstIndex(where: { $0.id == id }) else { return }
+        homeAssistantEntities.remove(at: index)
+        if homeAssistantCard.entityID == id {
+            var card = homeAssistantCard
+            card.entityID = ""
+            card.entityName = ""
+            homeAssistantCard = card
+        } else {
+            save()
+        }
+    }
+
+    private static func uniqueHomeAssistantEntities(_ selections: [HomeAssistantEntitySelection]) -> [HomeAssistantEntitySelection] {
+        var entities: [HomeAssistantEntitySelection] = []
+        for selection in selections where HomeAssistantCardConfiguration.supports(entityID: selection.id) {
+            let name = selection.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let entity = HomeAssistantEntitySelection(id: selection.id, name: name == selection.id ? "" : name)
+            if let index = entities.firstIndex(where: { $0.id == entity.id }) {
+                if entities[index].name.isEmpty && !entity.name.isEmpty { entities[index] = entity }
+            } else {
+                entities.append(entity)
+            }
+        }
+        return entities
     }
 
     func saveHomeAssistantToken(_ value: String) -> Bool {
@@ -191,6 +227,8 @@ final class AppSettings: ObservableObject {
         var vivoSwitchMode: SwitchMode? = nil
         var vivoPicturePath: String? = nil
         var homeAssistantCard: HomeAssistantCardConfiguration? = nil
+        var homeAssistantDashboardEntity: HomeAssistantEntitySelection? = nil
+        var homeAssistantEntities: [HomeAssistantEntitySelection]? = nil
         // Retired cube cards (world clock / clock, 2026-11-03); kept so old settings.json still decodes.
         var worldClockZones: [String]? = nil
         var clockStyle: String? = nil
@@ -313,7 +351,16 @@ final class AppSettings: ObservableObject {
             vivoLayerCount = p.vivoLayerCount ?? 1
             vivoSwitchMode = p.vivoSwitchMode ?? .timed
             vivoPicturePath = p.vivoPicturePath ?? ""
-            homeAssistantCard = p.homeAssistantCard ?? HomeAssistantCardConfiguration()
+            var card = p.homeAssistantCard ?? HomeAssistantCardConfiguration()
+            let dashboardEntity = p.homeAssistantDashboardEntity ?? HomeAssistantEntitySelection()
+            let legacyEntities = [HomeAssistantEntitySelection(id: card.entityID, name: card.entityName), dashboardEntity]
+            let entities = Self.uniqueHomeAssistantEntities(p.homeAssistantEntities ?? legacyEntities)
+            if !entities.contains(where: { $0.id == card.entityID }) {
+                card.entityID = ""
+                card.entityName = ""
+            }
+            homeAssistantCard = card
+            homeAssistantEntities = entities
             dateStyle = p.dateStyle ?? .long
             dateShowWeekday = p.dateShowWeekday ?? true
             dateShowYear = p.dateShowYear ?? true
@@ -367,9 +414,7 @@ final class AppSettings: ObservableObject {
     }
 
     func save() {
-        var safeHomeAssistantCard = homeAssistantCard
-        // The URL field can contain incomplete edits or credentials pasted by accident.
-        safeHomeAssistantCard.baseURL = (try? homeAssistantCard.endpoint().absoluteString) ?? ""
+        let safeHomeAssistantCard = homeAssistantCard.sanitizedForPersistence
         let p = Persisted(locationMode: locationMode, manualCity: manualCity,
                           manualLat: manualLat, manualLon: manualLon,
                           units: units, clock24h: clock24h,
@@ -377,6 +422,7 @@ final class AppSettings: ObservableObject {
                           vivoThemes: vivoThemes, vivoSeconds: vivoSeconds,
                           coreCards: coreCards, deckhandPagePublished: deckhandPagePublished, accuWeatherKey: accuKeyInFile ? accuWeatherKey : nil, vivoRotationOn: vivoRotationOn, vivoLayerCount: vivoLayerCount,
                           vivoSwitchMode: vivoSwitchMode, vivoPicturePath: vivoPicturePath, homeAssistantCard: safeHomeAssistantCard,
+                          homeAssistantEntities: homeAssistantEntities,
                           dateStyle: dateStyle, dateShowWeekday: dateShowWeekday, dateShowYear: dateShowYear,
                           cryptoCoins: cryptoCoins, cryptoCurrency: cryptoCurrency, calendarIDs: calendarIDs,
                           claudePlan: claudePlan, claudeDailyBudget: claudeDailyBudget, claudeNotifyWaiting: claudeNotifyWaiting, presenceWake: presenceWake, presenceSleepMinutes: presenceSleepMinutes, barFirewall: barFirewall,

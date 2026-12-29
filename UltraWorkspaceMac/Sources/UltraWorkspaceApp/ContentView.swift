@@ -91,7 +91,7 @@ private struct DetailRouter: View {
             switch model.nav {
             case .overview: OverviewView()
             case .coreBarPage: CoreBarPageView()
-            case .vivoCube: moduleView(["VIVO_CUBE"], "VivoCube") { VivoCubeView(module: $0) }
+            case .vivoCube: VivoCubeView(module: model.modules.first(where: \.isVivoCube))
             case .controls: moduleView(["KNOB_KEY", "DOT_KEY"], "KnobKey or DotKey") { _ in ControlsView() }
             case .senseCube: moduleView(["SENSE_CUBE"], "SenseCube") { SenseCubeView(module: $0) }
             case .barSystem: BarSystemView()

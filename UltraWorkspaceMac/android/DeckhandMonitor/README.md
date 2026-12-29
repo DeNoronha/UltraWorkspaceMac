@@ -95,9 +95,11 @@ cp ../../dist/bar-apps/DeckhandMonitor.apk ../../dist/DeckhandMonitor.apk
 cp vivocube/build/outputs/apk/debug/vivocube-debug.apk ../../dist/bar-apps/VivoCubeHelper.apk
 ```
 
-`assembleDebug` builds all thirty-one page flavors, the screensaver, Deckhand Home and VivoCube Helper. Use `:home:assembleDebug` to build only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`) or `:vivocube:assembleDebug` for the helper.
+`assembleDebug` builds all thirty-one page flavors, the screensaver, Deckhand Home and Home Assistant. Use `:home:assembleDebug` to build only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`) or `:vivocube:assembleDebug` for Home Assistant.
 
-Install VivoCube Helper in Deckhand under Bar System. The helper runs with either home screen and keeps Home Assistant credentials on the CoreBar. Manage the entity, icons, and setup verification under VivoCube → Card settings → Home Assistant.
+Install Home Assistant from Apps in Deckhand and enter the server URL and long-lived access token. Add the lights and switches you want, then click **Save to CoreBar**. If Deckhand prompts you, enter the verification code shown on the bar. Tap the Home Assistant icon on the CoreBar to open the dashboard. Four entity tiles fit across the screen, with horizontal scrolling for the rest. Its service starts in the background when the CoreBar boots.
+
+The VivoCube Home Assistant card requires this app. Add lights and switches in Apps → Home Assistant → Entities, then choose one and set its artwork in the VivoCube card settings. The CoreBar connects to the configured Home Assistant server for state, events and toggle commands. Deckhand can close after setup.
 
 The debug-signed APK is fine for the bar (it is an eng build). Kotlin, no Compose, no AndroidX. The Mac app installs these APKs from the Apps page (switch **Installed on the bar**, over Wi-Fi ADB; Settings → Debug bridge turns Wi-Fi ADB on over USB and keeps it on after reboots); `packaging/make-app.sh` bundles whatever is in `dist/bar-apps/` into Deckhand.app, so rebuild here before a release.
 

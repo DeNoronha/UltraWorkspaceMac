@@ -30,6 +30,7 @@ class VivoCubePluginService : Service() {
         // The SDK reports modules visible to the launcher, which may omit paired cubes.
         val vivoCubeDetected: Boolean? = null,
         val configuredCubeReachable: Boolean? = null,
+        val wiredTapListening: Boolean? = null,
     )
 
     companion object {
@@ -47,10 +48,23 @@ class VivoCubePluginService : Service() {
             context.startForegroundService(intent)
         }
 
+        internal fun dashboard(): HomeAssistantDashboard? = running?.homeAssistant?.dashboard
+
+        internal fun toggleDashboard(targetId: String, turnOn: Boolean) {
+            running?.homeAssistant?.toggleDashboard(targetId, turnOn)
+        }
+
+        internal fun refreshDashboard(targetId: String? = null) {
+            running?.homeAssistant?.refreshDashboard(targetId)
+        }
+
         internal fun status(): Status {
             val service = running ?: return Status()
             service.queueProbe()
-            return service.status.copy(configuredCubeReachable = service.homeAssistant.configuredCubeReachable)
+            return service.status.copy(
+                configuredCubeReachable = service.homeAssistant.configuredCubeReachable,
+                wiredTapListening = service.homeAssistant.wiredTapListening,
+            )
         }
     }
 
@@ -113,7 +127,7 @@ class VivoCubePluginService : Service() {
     private inner class Listener : PluginListener {
         override fun onCall(payload: CallPayload, responder: CallResponder) {
             if (payload.actionId != HOME_ASSISTANT_TOGGLE) {
-                responder.sendError("UNKNOWN_ACTION", "No such VivoCube Helper action", false, null)
+                responder.sendError("UNKNOWN_ACTION", "No such VivoCube action", false, null)
                 return
             }
             homeAssistant.toggle { accepted ->

@@ -8,6 +8,7 @@ struct CubeCardsView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var settings: AppSettings
     @StateObject private var pm = PreviewModel()
+    @State private var homeAssistantPreviewState: HomeAssistantCardState = .on
 
     var body: some View {
         LibraryLayout {
@@ -39,31 +40,41 @@ struct CubeCardsView: View {
         .onAppear { reload() }
         .onChange(of: model.selectedAddon) { _ in reload() }
         .onChange(of: settings.vivoPicturePath) { _ in reload() }
+        .onChange(of: settings.homeAssistantCard) { _ in
+            if model.selectedAddon == .homeAssistant { reload() }
+        }
+        .onChange(of: homeAssistantPreviewState) { _ in reload() }
     }
     private func reload() {
         let theme = model.selectedAddon
-        guard theme != .homeAssistant else { return }
-        pm.reload { await model.previewImage(theme, settings: settings) }
+        let state = homeAssistantPreviewState
+        pm.reload { await model.previewImage(theme, settings: settings, homeAssistantState: state) }
     }
 
     private var header: some View {
         let t = model.selectedAddon, onCube = settings.vivoCards.contains(t)
         return Section {
             HStack(alignment: .top, spacing: 18) {
-                if t != .homeAssistant {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black)
-                        if let img = pm.image {
-                            Image(nsImage: img).resizable().interpolation(.high).frame(width: 160, height: 160).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        } else if pm.loading { ProgressView() } else { Text("—").foregroundStyle(.white.opacity(0.6)) }
-                    }
-                    .frame(width: 176, height: 176)
-                    .accessibilityLabel("Preview of \(t.title)")
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black)
+                    if let img = pm.image {
+                        Image(nsImage: img).resizable().interpolation(.high).frame(width: 160, height: 160).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    } else if pm.loading { ProgressView() } else { Text("—").foregroundStyle(.white.opacity(0.6)) }
                 }
+                .frame(width: 176, height: 176)
+                .accessibilityLabel("Preview of \(t.title)")
                 VStack(alignment: .leading, spacing: 8) {
                     Label(t.title, systemImage: t.icon).font(.title2).bold()
                     Text(Self.blurb(t)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    if t != .homeAssistant {
+                    if t == .homeAssistant {
+                        Picker("Preview state", selection: $homeAssistantPreviewState) {
+                            Text("On").tag(HomeAssistantCardState.on)
+                            Text("Off").tag(HomeAssistantCardState.off)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .fixedSize()
+                    } else {
                         Button("Redraw Preview") { reload() }.help("Draw the card again with the current settings")
                     }
                 }
@@ -91,9 +102,7 @@ struct CubeCardsView: View {
                 }
             }
         } footer: {
-            if t == .homeAssistant {
-                Footnote("Set up the CoreBar to run the card after you close Deckhand.")
-            } else {
+            if t != .homeAssistant {
                 Footnote("The cube gets a new picture every 5 minutes at most, so these cards show slow-changing things.")
             }
         }
@@ -120,7 +129,7 @@ struct CubeCardsView: View {
         case .crypto, .crypto2, .crypto3, .crypto4, .crypto5: return "Up to five coins, each its own card: the price, today's range and chart (CoinGecko, no key)."
         case .calendar: return "Your next events from the calendars you choose, in their colours."
         case .date: return "Today's date: weekday, day, month and year."
-        case .homeAssistant: return "See the state of a Home Assistant light or switch on the cube."
+        case .homeAssistant: return "See and control a Home Assistant light or switch on the cube."
         case .picture: return "A picture of your own, scaled to the cube's 240 × 240 screen."
         default: return "" // live-feed cards are not in the library (Theme.isLiveFeed)
         }

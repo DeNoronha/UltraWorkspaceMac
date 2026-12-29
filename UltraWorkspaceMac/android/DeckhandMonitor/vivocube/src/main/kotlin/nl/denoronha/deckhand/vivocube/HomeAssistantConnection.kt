@@ -44,101 +44,125 @@ internal data class HomeAssistantEntity(val id: String, val name: String, val st
 internal class HomeAssistantConnection(
     baseUrl: String,
     token: String,
-    private val entityId: String,
     allowInsecureHttp: Boolean,
-    private val onState: (HomeAssistantState) -> Unit,
+    private val onStates: (HomeAssistantConnection, Map<String, HomeAssistantState>) -> Unit,
 ) : Closeable {
     companion object {
         private const val RECONCILE_MS = 300_000L
         private const val STATE_EVENT_MS = 250L
         private const val FIRST_RETRY_MS = 5_000L
+        private const val COMMAND_CONFIRMATION_MS = 2_000L
         private const val SUBSCRIPTION_ID = 1
-        private const val MAX_EVENT_CHARS = 128 * 1024
+        private const val MAX_EVENT_CHARS = 1024 * 1024
 
         fun discover(baseUrl: String, token: String, allowInsecureHttp: Boolean): List<HomeAssistantEntity> =
             HomeAssistantHttp(baseUrl, token, allowInsecureHttp).use { it.discover() }
     }
 
-    init {
-        require(homeAssistantEntityId.matches(entityId)) { "Select a Home Assistant light or switch." }
-    }
-
     private val http = HomeAssistantHttp(baseUrl, token, allowInsecureHttp)
-    private val worker = ScheduledThreadPoolExecutor(1) { task -> Thread(task, "Home Assistant card") }
-    private val started = AtomicBoolean()
+    private val worker = ScheduledThreadPoolExecutor(1) { task -> Thread(task, "Home Assistant") }
     private val closed = AtomicBoolean()
-    private val refreshQueued = AtomicBoolean()
-    private val toggleQueued = AtomicBoolean()
     @Volatile private var socket: WebSocket? = null
-    private var lastState: HomeAssistantState? = null
+    @Volatile private var requestedIds = emptySet<String>()
+    private var watchedIds = emptySet<String>()
+    private val states = mutableMapOf<String, HomeAssistantState>()
+    private val pendingRefresh = mutableSetOf<String>()
     private var retryMs = FIRST_RETRY_MS
+    private var watchRevision = 0L
     private var subscribed = false
 
-    fun start() {
-        if (!started.compareAndSet(false, true)) return
+    init {
+        worker.scheduleWithFixedDelay({
+            reconcile(watchedIds)
+        }, RECONCILE_MS, RECONCILE_MS, TimeUnit.MILLISECONDS)
+    }
+
+    fun watch(ids: Set<String>) {
+        if (ids == requestedIds) return
+        require(ids.all(homeAssistantEntityId::matches))
+        val next = ids.toSet()
+        requestedIds = next
         schedule {
+            val added = next - watchedIds
+            watchedIds = next
+            states.keys.retainAll(next)
+            if (next != requestedIds) return@schedule
+            watchRevision++
+            socket?.cancel()
+            socket = null
+            retryMs = FIRST_RETRY_MS
             connect()
-            reconcile()
-            if (!closed.get()) {
-                try {
-                    worker.scheduleWithFixedDelay(::reconcile, RECONCILE_MS, RECONCILE_MS, TimeUnit.MILLISECONDS)
-                } catch (_: RejectedExecutionException) {
-                    // The card was closed during its first read.
-                }
-            }
+            reconcile(added)
         }
     }
 
-    fun refresh() = requestRefresh(0)
-
-    fun toggle(): Boolean {
-        if (!started.get() || !toggleQueued.compareAndSet(false, true)) return false
-        if (schedule {
-            try {
-                val current = reconcile()
-                if (current != HomeAssistantState.UNAVAILABLE && !closed.get()) {
-                    try {
-                        http.turn(entityId, on = current == HomeAssistantState.OFF)
-                    } catch (_: IOException) {
-                        // A timed-out command may still have reached Home Assistant.
-                    }
-                    val confirmed = reconcile()
-                    if (confirmed == current || confirmed == HomeAssistantState.UNAVAILABLE) schedule(2_000) {
-                        if (lastState == confirmed) reconcile()
-                    }
-                }
-            } finally {
-                toggleQueued.set(false)
-            }
-        }) return true
-        toggleQueued.set(false)
-        return false
+    fun refresh(ids: Set<String>) {
+        if (ids.isNotEmpty()) schedule { requestRefresh(ids, 0) }
     }
 
-    private fun reconcile(): HomeAssistantState {
-        if (closed.get()) return HomeAssistantState.UNAVAILABLE
-        val state = try {
-            http.read(entityId)
+    fun toggle(entityId: String, turnOn: Boolean?, onComplete: (Boolean) -> Unit): Boolean = schedule {
+        val current = reconcile(entityId)
+        if (current == HomeAssistantState.UNAVAILABLE || closed.get() || entityId !in requestedIds) {
+            onComplete(false)
+            return@schedule
+        }
+        val on = turnOn ?: (current == HomeAssistantState.OFF)
+        val expected = if (on) HomeAssistantState.ON else HomeAssistantState.OFF
+        if (current == expected) {
+            onComplete(true)
+            return@schedule
+        }
+        try {
+            http.turn(entityId, on)
         } catch (_: IOException) {
-            HomeAssistantState.UNAVAILABLE
+            // A timed-out command may still have reached Home Assistant.
         }
-        if (state != lastState && !closed.get()) {
-            lastState = state
-            onState(state)
+        if (reconcile(entityId) == expected) {
+            onComplete(true)
+            return@schedule
         }
-        return state
+        val scheduled = schedule(COMMAND_CONFIRMATION_MS) {
+            onComplete(reconcile(entityId) == expected)
+        }
+        if (!scheduled) onComplete(false)
     }
 
-    private fun requestRefresh(delayMs: Long) {
-        if (!started.get() || !refreshQueued.compareAndSet(false, true)) return
-        if (!schedule(delayMs) {
-            refreshQueued.set(false)
-            reconcile()
-        }) refreshQueued.set(false)
+    private fun reconcile(entityId: String): HomeAssistantState =
+        reconcile(setOf(entityId))[entityId] ?: HomeAssistantState.UNAVAILABLE
+
+    private fun reconcile(ids: Set<String>): Map<String, HomeAssistantState> {
+        val current = ids.intersect(requestedIds)
+        if (current.isEmpty() || closed.get()) return emptyMap()
+        val fresh = try {
+            if (current.size == 1) {
+                val id = current.first()
+                mapOf(id to http.read(id))
+            } else {
+                http.read(current)
+            }
+        } catch (_: IOException) {
+            current.associateWith { HomeAssistantState.UNAVAILABLE }
+        }
+        val changed = fresh.filter { (id, state) -> id in requestedIds && states[id] != state }
+        if (changed.isNotEmpty() && !closed.get()) {
+            states.putAll(changed)
+            onStates(this, changed)
+        }
+        return fresh
+    }
+
+    private fun requestRefresh(ids: Set<String>, delayMs: Long) {
+        val alreadyQueued = pendingRefresh.isNotEmpty()
+        pendingRefresh.addAll(ids)
+        if (!alreadyQueued) schedule(delayMs) {
+            val refresh = pendingRefresh.toSet()
+            pendingRefresh.clear()
+            reconcile(refresh)
+        }
     }
 
     private fun connect() {
-        if (socket != null || closed.get()) return
+        if (socket != null || closed.get() || watchedIds.isEmpty()) return
         subscribed = false
         val current = http.openSocket(object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -151,33 +175,34 @@ internal class HomeAssistantConnection(
                 } catch (_: JSONException) {
                     return
                 }
-                when (message.optString("type")) {
-                    "auth_required" -> schedule {
-                        if (webSocket === socket) http.authenticate(webSocket)
-                    }
-                    "auth_ok" -> schedule {
-                        if (webSocket !== socket) return@schedule
-                        val sent = webSocket.send(JSONObject().put("id", SUBSCRIPTION_ID)
-                            .put("type", "subscribe_entities").put("entity_ids", JSONArray().put(entityId))
-                            .toString())
-                        if (!sent) disconnect(webSocket)
-                    }
-                    "auth_invalid" -> schedule { disconnect(webSocket, retry = false) }
-                    "result" -> if (message.optInt("id") == SUBSCRIPTION_ID) schedule {
-                        if (webSocket !== socket) return@schedule
-                        if (message.optBoolean("success")) {
-                            subscribed = true
-                            retryMs = FIRST_RETRY_MS
-                            requestRefresh(0)
-                        } else {
-                            val error = message.optJSONObject("error")?.optString("code")
-                            disconnect(webSocket, retry = error !in setOf(
-                                "unknown_command", "invalid_format", "not_supported", "not_allowed", "unauthorized",
-                            ))
+                schedule {
+                    if (webSocket !== socket) return@schedule
+                    when (message.optString("type")) {
+                        "auth_required" -> http.authenticate(webSocket)
+                        "auth_ok" -> {
+                            val sent = webSocket.send(JSONObject().put("id", SUBSCRIPTION_ID)
+                                .put("type", "subscribe_entities").put("entity_ids", JSONArray(watchedIds))
+                                .toString())
+                            if (!sent) disconnect(webSocket)
+                        }
+                        "auth_invalid" -> disconnect(webSocket, retry = false)
+                        "result" -> if (message.optInt("id") == SUBSCRIPTION_ID) {
+                            if (message.optBoolean("success")) {
+                                subscribed = true
+                                retryMs = FIRST_RETRY_MS
+                                requestRefresh(watchedIds, STATE_EVENT_MS)
+                            } else {
+                                val error = message.optJSONObject("error")?.optString("code")
+                                disconnect(webSocket, retry = error !in setOf(
+                                    "unknown_command", "invalid_format", "not_supported", "not_allowed", "unauthorized",
+                                ))
+                            }
+                        }
+                        "event" -> if (message.optInt("id") == SUBSCRIPTION_ID) {
+                            val changed = affectedIds(message.optJSONObject("event"))
+                            if (changed.isNotEmpty()) requestRefresh(changed, STATE_EVENT_MS)
                         }
                     }
-                    "event" -> if (webSocket === socket && message.optInt("id") == SUBSCRIPTION_ID &&
-                        affectsState(message.optJSONObject("event"))) requestRefresh(STATE_EVENT_MS)
                 }
             }
 
@@ -196,12 +221,17 @@ internal class HomeAssistantConnection(
         }
     }
 
-    private fun affectsState(event: JSONObject?): Boolean {
-        if (event == null) return false
-        if (event.optJSONObject("a")?.has(entityId) == true) return true
-        if (event.optJSONObject("c")?.optJSONObject(entityId)?.optJSONObject("+")?.has("s") == true) return true
-        val removed = event.optJSONArray("r") ?: return false
-        return (0 until removed.length()).any { removed.optString(it) == entityId }
+    private fun affectedIds(event: JSONObject?): Set<String> {
+        if (event == null) return emptySet()
+        val added = event.optJSONObject("a")
+        val changed = event.optJSONObject("c")
+        val removed = event.optJSONArray("r")
+        val removedIds = if (removed == null) emptySet() else (0 until removed.length()).map { removed.optString(it) }.toSet()
+        return watchedIds.filterTo(mutableSetOf()) { id ->
+            added?.has(id) == true ||
+                changed?.optJSONObject(id)?.optJSONObject("+")?.has("s") == true ||
+                id in removedIds
+        }
     }
 
     private fun disconnect(source: WebSocket, retry: Boolean = true) {
@@ -209,9 +239,12 @@ internal class HomeAssistantConnection(
         socket = null
         subscribed = false
         source.cancel()
-        requestRefresh(0)
+        requestRefresh(watchedIds, 0)
         if (retry) {
-            schedule(retryMs, ::connect)
+            val revision = watchRevision
+            schedule(retryMs) {
+                if (revision == watchRevision) connect()
+            }
             retryMs = (retryMs * 2).coerceAtMost(RECONCILE_MS)
         }
     }
@@ -237,6 +270,8 @@ internal class HomeAssistantConnection(
 internal val homeAssistantEntityId = Regex("(light|switch)\\.[a-z0-9_]+")
 
 private val numericHost = Regex("[0-9.]+")
+
+private class EntityDataTooLarge : IOException("Home Assistant returned too much entity data.")
 
 private fun isLocal(address: InetAddress): Boolean {
     val bytes = address.address
@@ -279,6 +314,8 @@ private class HomeAssistantHttp(baseUrl: String, token: String, allowInsecureHtt
         val JSON = "application/json".toMediaType()
         const val ENTITY_LIMIT = 128L * 1024
         const val CATALOG_LIMIT = 8L * 1024 * 1024
+        val FALLBACK_BUDGET_NS = TimeUnit.SECONDS.toNanos(10)
+        val FALLBACK_REQUEST_NS = TimeUnit.SECONDS.toNanos(2)
     }
 
     private val base = normalizeHomeAssistantUrl(baseUrl, allowInsecureHttp)
@@ -312,25 +349,57 @@ private class HomeAssistantHttp(baseUrl: String, token: String, allowInsecureHtt
         socket.send(JSONObject().put("type", "auth").put("access_token", secret).toString())
     }
 
-    fun read(entityId: String): HomeAssistantState = parseJson {
-        execute(request("api/states/$entityId").build()) {
+    fun read(entityId: String, timeoutNanos: Long? = null): HomeAssistantState = parseJson {
+        execute(request("api/states/$entityId").build(), timeoutNanos) {
             if (it.code == 404) return@execute HomeAssistantState.UNAVAILABLE
             HomeAssistantState.from(JSONObject(json(it, ENTITY_LIMIT)).getString("state"))
         }
     }
 
-    fun discover(): List<HomeAssistantEntity> = parseJson {
-        execute(request("api/states").build()) { response ->
-            val entities = JSONArray(json(response, CATALOG_LIMIT))
-            buildList {
-                for (i in 0 until entities.length()) {
-                    val entity = entities.optJSONObject(i) ?: continue
-                    val id = entity.optString("entity_id")
-                    if (!homeAssistantEntityId.matches(id)) continue
-                    val name = entity.optJSONObject("attributes")?.optString("friendly_name").orEmpty().ifBlank { id }
-                    add(HomeAssistantEntity(id, name, HomeAssistantState.from(entity.optString("state"))))
+    fun read(ids: Set<String>): Map<String, HomeAssistantState> {
+        val found: Map<String, HomeAssistantState> = try {
+            catalog { entries ->
+                buildMap {
+                    for (i in 0 until entries.length()) {
+                        val entry = entries.optJSONObject(i) ?: continue
+                        val id = entry.optString("entity_id")
+                        if (id in ids) put(id, HomeAssistantState.from(entry.optString("state")))
+                    }
                 }
-            }.sortedWith(compareBy({ it.name.lowercase() }, { it.id }))
+            }
+        } catch (_: EntityDataTooLarge) {
+            val deadline = System.nanoTime() + FALLBACK_BUDGET_NS
+            return ids.associateWith { id ->
+                val remaining = deadline - System.nanoTime()
+                if (remaining <= 0 || closed.get()) {
+                    HomeAssistantState.UNAVAILABLE
+                } else {
+                    try {
+                        read(id, minOf(remaining, FALLBACK_REQUEST_NS))
+                    } catch (_: IOException) {
+                        HomeAssistantState.UNAVAILABLE
+                    }
+                }
+            }
+        }
+        return ids.associateWith { found[it] ?: HomeAssistantState.UNAVAILABLE }
+    }
+
+    fun discover(): List<HomeAssistantEntity> = catalog { entities ->
+        buildList {
+            for (i in 0 until entities.length()) {
+                val entity = entities.optJSONObject(i) ?: continue
+                val id = entity.optString("entity_id")
+                if (!homeAssistantEntityId.matches(id)) continue
+                val name = entity.optJSONObject("attributes")?.optString("friendly_name").orEmpty().ifBlank { id }
+                add(HomeAssistantEntity(id, name, HomeAssistantState.from(entity.optString("state"))))
+            }
+        }.sortedWith(compareBy({ it.name.lowercase() }, { it.id }))
+    }
+
+    private fun <T> catalog(read: (JSONArray) -> T): T = parseJson {
+        execute(request("api/states").build()) { response ->
+            read(JSONArray(json(response, CATALOG_LIMIT)))
         }
     }
 
@@ -344,7 +413,7 @@ private class HomeAssistantHttp(baseUrl: String, token: String, allowInsecureHtt
             override fun writeTo(sink: BufferedSink) = payload.writeTo(sink)
             override fun isOneShot() = true
         }
-        execute(request("api/services/$domain/$service").post(body).build(), ::checkStatus)
+        execute(request("api/services/$domain/$service").post(body).build(), read = ::checkStatus)
     }
 
     private fun request(path: String) = Request.Builder()
@@ -354,8 +423,9 @@ private class HomeAssistantHttp(baseUrl: String, token: String, allowInsecureHtt
 
     private fun HttpUrl.addPathSegments(path: String) = newBuilder().addPathSegments(path).build()
 
-    private fun <T> execute(request: Request, read: (Response) -> T): T {
+    private fun <T> execute(request: Request, timeoutNanos: Long? = null, read: (Response) -> T): T {
         val call = client.newCall(request)
+        if (timeoutNanos != null) call.timeout().timeout(timeoutNanos, TimeUnit.NANOSECONDS)
         activeCall.set(call)
         if (closed.get()) call.cancel()
         try {
@@ -376,8 +446,10 @@ private class HomeAssistantHttp(baseUrl: String, token: String, allowInsecureHtt
 
     private fun json(response: Response, byteLimit: Long): String {
         checkStatus(response)
-        val source = response.body?.source() ?: throw IOException("Home Assistant returned an empty response.")
-        if (source.request(byteLimit + 1)) throw IOException("Home Assistant returned too much entity data.")
+        val body = response.body ?: throw IOException("Home Assistant returned an empty response.")
+        if (body.contentLength() > byteLimit) throw EntityDataTooLarge()
+        val source = body.source()
+        if (source.request(byteLimit + 1)) throw EntityDataTooLarge()
         return source.readUtf8()
     }
 

@@ -15,6 +15,7 @@ extension AppModel {
             let system = await bridge.shell("pm list packages -s")
             var labels = Dictionary(uniqueKeysWithValues: Self.barAppPages.map { (BarPages.package(for: $0.page), $0.label) })
             labels[Self.homePackage] = "Deckhand Home"
+            labels[Self.vivoCubeHelperPackage] = "Home Assistant"
             for a in storeApps + storeScreensavers { labels[a.package] = a.name }
             let list = CoreBarSession.appsFromPackageManager(dump: dump, system: system, labels: labels)
             guard !list.isEmpty else { return nil }
@@ -62,7 +63,10 @@ extension AppModel {
 
     /// Installed marketplace apps and screensavers for which the catalogue has a higher versionCode.
     var marketUpdates: [(package: String, name: String)] {
-        barApps.compactMap { a in marketUpdate(for: a.packageName).map { _ in (a.packageName, a.appName) } }
+        barApps.compactMap { app in
+            guard app.packageName != Self.vivoCubeHelperPackage else { return nil }
+            return marketUpdate(for: app.packageName).map { _ in (app.packageName, app.appName) }
+        }
     }
     /// The catalogue entry when the bar's copy is older than the marketplace lists — unless an earlier update
     /// showed that the entry's file is the old version anyway (see `staleCatalogue`).
@@ -88,9 +92,13 @@ extension AppModel {
     var screensaverUpdates: [(package: String, name: String)] {
         marketUpdates.filter { u in barApps.first { $0.packageName == u.package }?.isScreensaver ?? false }
     }
-    var appUpdateCount: Int { appMarketUpdates.count + deckhandUpdates.count }
+    var appUpdateCount: Int { appMarketUpdates.count + deckhandUpdates.count + (homeAssistantAppNeedsUpdate ? 1 : 0) }
     /// Marketplace app updates (the bar does them) and Deckhand's own (over ADB), one after another.
-    func updateApps() { updateAll(appMarketUpdates); updateBarApps(deckhandUpdates) }
+    func updateApps() {
+        updateAll(appMarketUpdates)
+        updateBarApps(deckhandUpdates)
+        if homeAssistantAppNeedsUpdate { installHomeAssistantApp() }
+    }
     func updateScreensavers() { updateAll(screensaverUpdates) }
 
     /// One install/update; polls the status for up to a minute. Returns true when the bar reports it installed.

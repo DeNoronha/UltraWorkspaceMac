@@ -121,6 +121,7 @@ final class AppModel: ObservableObject {
     /// Names + rendered previews of the layers in the last VivoCube package.
     @Published var vivoLayerNames: [String] = []
     @Published var vivoLayerImages: [Int: NSImage] = [:]
+    @Published var vivoHomeAssistantWidgetImages: [Int: NSImage] = [:]
     // Device-reported state (the "twin"), refreshed by `refreshDeviceState()`.
     @Published var vivoLayerShowing: Int?
     @Published var vivoWidgetShowing: Int?

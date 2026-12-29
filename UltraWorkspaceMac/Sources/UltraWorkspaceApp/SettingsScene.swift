@@ -132,6 +132,11 @@ private struct BarsSettingsPane: View {
                 HStack {
                     Button { model.refreshModules() } label: { Text(model.isWorking ? "Looking for Modules…" : "Find Modules") }
                         .disabled(model.isWorking || model.selectedCoreBar == nil)
+                    Button("Open VivoCube") {
+                        model.nav = .vivoCube
+                        MainWindow.bringForward()
+                    }
+                    .disabled(model.selectedCoreBar == nil)
                     if model.isWorking { ProgressView().controlSize(.small) }
                 }
             } header: {

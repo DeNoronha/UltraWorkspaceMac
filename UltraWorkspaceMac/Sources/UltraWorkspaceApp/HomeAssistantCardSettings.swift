@@ -14,13 +14,46 @@ struct HomeAssistantCardConfiguration: Codable, Equatable {
     var onImage = ""
     var offImage = ""
 
+    private enum CodingKeys: String, CodingKey {
+        case baseURL, entityID, entityName, allowLocalHTTP, iconMode, onImage, offImage
+    }
+
+    private enum DualURLKeys: String, CodingKey { case externalURL, internalURL }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let dual = try decoder.container(keyedBy: DualURLKeys.self)
+        let savedURLs = [
+            try values.decodeIfPresent(String.self, forKey: .baseURL),
+            try dual.decodeIfPresent(String.self, forKey: .externalURL),
+            try dual.decodeIfPresent(String.self, forKey: .internalURL)
+        ]
+        baseURL = savedURLs.compactMap { saved in
+            saved.flatMap { (try? Self.endpoint($0))?.absoluteString }
+        }.first ?? ""
+        entityID = try values.decodeIfPresent(String.self, forKey: .entityID) ?? ""
+        entityName = try values.decodeIfPresent(String.self, forKey: .entityName) ?? ""
+        allowLocalHTTP = try values.decodeIfPresent(Bool.self, forKey: .allowLocalHTTP) ?? false
+        iconMode = try values.decodeIfPresent(HomeAssistantCardIconMode.self, forKey: .iconMode) ?? .light
+        onImage = try values.decodeIfPresent(String.self, forKey: .onImage) ?? ""
+        offImage = try values.decodeIfPresent(String.self, forKey: .offImage) ?? ""
+    }
+
+    var sanitizedForPersistence: Self {
+        var copy = self
+        copy.baseURL = (try? Self.endpoint(baseURL))?.absoluteString ?? ""
+        return copy
+    }
+
     var displayName: String {
         if !entityName.isEmpty { return entityName }
         return entityID.isEmpty ? "Home Assistant" : entityID
     }
 
     static func supports(entityID: String) -> Bool {
-        entityID.wholeMatch(of: #/(?:light|switch)\.[a-z0-9_]+/#) != nil
+        entityID.utf8.count <= 255 && entityID.wholeMatch(of: #/(?:light|switch)\.[a-z0-9_]+/#) != nil
     }
 
     func connection(token: String) throws -> HomeAssistantCardConnection {
@@ -32,7 +65,7 @@ struct HomeAssistantCardConfiguration: Codable, Equatable {
     }
 
     func connectionURL(token: String) throws -> URL {
-        let url = try endpoint()
+        let url = try Self.endpoint(baseURL)
         if url.scheme == "http", !allowLocalHTTP { throw HomeAssistantCardSetupError.requiresHTTPOptIn }
         guard (1...4096).contains(token.utf8.count), token.utf8.allSatisfy({ (33...126).contains($0) }) else {
             throw HomeAssistantCardSetupError.invalidToken
@@ -40,9 +73,10 @@ struct HomeAssistantCardConfiguration: Codable, Equatable {
         return url
     }
 
-    func endpoint() throws -> URL {
-        let input = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+    private static func endpoint(_ raw: String) throws -> URL {
+        let input = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard input.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
+              input.utf8.count <= 512,
               !input.contains("\\"),
               var components = URLComponents(string: input),
               let scheme = components.scheme?.lowercased(), scheme == "https" || scheme == "http",
@@ -53,7 +87,7 @@ struct HomeAssistantCardConfiguration: Codable, Equatable {
             throw HomeAssistantCardSetupError.invalidURL
         }
         components.scheme = scheme
-        guard let url = components.url else { throw HomeAssistantCardSetupError.invalidURL }
+        guard let url = components.url, url.absoluteString.utf8.count <= 512 else { throw HomeAssistantCardSetupError.invalidURL }
         return url
     }
 }
@@ -84,10 +118,27 @@ enum HomeAssistantCardState: String, Codable {
     var title: String { rawValue.capitalized }
 }
 
-struct HomeAssistantCardEntity: Codable, Identifiable {
-    let id: String
-    let name: String
-    let state: HomeAssistantCardState
+struct HomeAssistantEntitySelection: Codable, Equatable, Identifiable {
+    static let maximumConfiguredCount = 32
+
+    var id = ""
+    var name = ""
+
+    var displayName: String { name.isEmpty ? id : name }
+
+    func menuTitle(among entities: [Self]) -> String {
+        if displayName != id, entities.contains(where: { $0.id != id && $0.displayName == displayName }) {
+            return "\(displayName) (\(id))"
+        }
+        return displayName
+    }
+
+    var provisioningName: String? {
+        let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...128).contains(normalized.utf8.count),
+              normalized.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        return normalized
+    }
 }
 
 private enum HomeAssistantCardSetupError: LocalizedError {
@@ -117,9 +168,8 @@ private enum HomeAssistantCardDiscovery {
         }
 
         let id: String
-        let state: String
         let attributes: Attributes
-        enum CodingKeys: String, CodingKey { case id = "entity_id", state, attributes }
+        enum CodingKeys: String, CodingKey { case id = "entity_id", attributes }
     }
 
     private final class RejectRedirects: NSObject, URLSessionTaskDelegate {
@@ -129,7 +179,7 @@ private enum HomeAssistantCardDiscovery {
         }
     }
 
-    static func entities(baseURL: URL, token: String) async throws -> [HomeAssistantCardEntity] {
+    static func entities(baseURL: URL, token: String) async throws -> [HomeAssistantEntitySelection] {
         let sessionConfig = URLSessionConfiguration.ephemeral
         sessionConfig.timeoutIntervalForRequest = 10
         sessionConfig.timeoutIntervalForResource = 10
@@ -174,8 +224,7 @@ private enum HomeAssistantCardDiscovery {
         return states.compactMap { item in
             guard HomeAssistantCardConfiguration.supports(entityID: item.id) else { return nil }
             let name = item.attributes.friendlyName?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return HomeAssistantCardEntity(id: item.id, name: name.flatMap { $0.isEmpty ? nil : $0 } ?? item.id,
-                                           state: HomeAssistantCardState(rawValue: item.state) ?? .unavailable)
+            return HomeAssistantEntitySelection(id: item.id, name: name ?? "")
         }
     }
 
@@ -229,25 +278,25 @@ enum HomeAssistantCard {
     static let size = 240
 
     static func render(configuration: HomeAssistantCardConfiguration, state: HomeAssistantCardState) -> [UInt8]? {
-        let isOn = state == .on
-        let color = isOn ? NSColor(srgbRed: 0.55, green: 0.86, blue: 1, alpha: 1)
-            : NSColor(srgbRed: 0.73, green: 0.76, blue: 0.83, alpha: 1)
-        let gradient = isOn ? (CardKit.c(0.10, 0.26, 0.39), CardKit.c(0.04, 0.10, 0.17))
-            : (CardKit.c(0.16, 0.19, 0.25), CardKit.c(0.08, 0.10, 0.14))
-        return CardKit.draw(size: size, accent: gradient, title: nil, icon: nil) { g, width, _ in
-            CardKit.text(configuration.displayName, 21, .semibold, .white,
-                         CGRect(x: 15, y: 187, width: width - 30, height: 28), align: .center)
-            let iconBox = CGRect(x: 65, y: 61, width: 110, height: 110)
-            if let image = icon(configuration: configuration, state: state) {
-                let scale = min(iconBox.width / image.size.width, iconBox.height / image.size.height)
-                let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-                image.draw(in: CGRect(x: iconBox.midX - size.width / 2, y: iconBox.midY - size.height / 2,
-                                      width: size.width, height: size.height))
-            } else if state == .unavailable {
-                CardKit.symbol("exclamationmark.circle", color: color, rect: iconBox.insetBy(dx: 15, dy: 15))
+        let accent: NSColor = switch state {
+        case .on: .systemTeal
+        case .off: .white.withAlphaComponent(0.65)
+        case .unavailable: .systemOrange
+        }
+        return CardKit.draw(size: size, accent: (CardKit.c(0.10, 0.22, 0.42), CardKit.c(0.04, 0.08, 0.16)),
+                            title: configuration.displayName, icon: "house") { _, width, height in
+            let iconBox = CGRect(x: width * 0.37, y: height * 0.52, width: width * 0.26, height: width * 0.26)
+            if state == .unavailable {
+                CardKit.symbol("exclamationmark.circle", color: accent, rect: iconBox)
+            } else if let icon = icon(configuration: configuration, state: state) {
+                let scale = min(iconBox.width / icon.size.width, iconBox.height / icon.size.height)
+                let w = icon.size.width * scale
+                let h = icon.size.height * scale
+                let rect = CGRect(x: iconBox.midX - w / 2, y: iconBox.midY - h / 2, width: w, height: h)
+                if configuration.iconMode == .custom { icon.draw(in: rect) }
+                else { CardKit.tintedImage(icon, color: accent, rect: rect) }
             }
-            CardKit.pill(g, state.title, color: color,
-                         rect: CGRect(x: (width - 108) / 2, y: 21, width: 108, height: 28), fontSize: 15)
+            CardKit.centered(state.title, width * 0.13, .bold, .white, W: width, centerY: height * 0.34)
         }
     }
 
@@ -260,9 +309,8 @@ enum HomeAssistantCard {
         case .switch: path = on ? switchOn : switchOff
         case .custom: return HomeAssistantCardAssets.image(named: on ? configuration.onImage : configuration.offImage)
         }
-        let fill = on ? "#8CDBFF" : "#B9C2D4"
         let svg = """
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="\(fill)" d="\(path)"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="\(path)"/></svg>
         """
         return NSImage(data: Data(svg.utf8))
     }
@@ -320,95 +368,127 @@ enum HomeAssistantCardAssets {
     }
 }
 
+private struct AddHomeAssistantEntitiesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var settings: AppSettings
+    @State private var entities: [HomeAssistantEntitySelection] = []
+    @State private var selectedIDs: Set<String> = []
+    @State private var query = ""
+    @State private var loading = true
+    @State private var error: String?
+    @State private var refresh = 0
+
+    private var availableEntities: [HomeAssistantEntitySelection] {
+        let configured = Set(settings.homeAssistantEntities.map(\.id))
+        return entities.filter { !configured.contains($0.id) }
+    }
+
+    private var visibleEntities: [HomeAssistantEntitySelection] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return availableEntities.filter {
+            term.isEmpty || $0.displayName.localizedStandardContains(term) || $0.id.localizedStandardContains(term)
+        }
+    }
+
+    private var selection: [HomeAssistantEntitySelection] { availableEntities.filter { selectedIDs.contains($0.id) } }
+    private var slotsLeft: Int { HomeAssistantEntitySelection.maximumConfiguredCount - settings.homeAssistantEntities.count }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Add Home Assistant Entities").font(.headline)
+            TextField("Search lights and switches", text: $query, prompt: Text("Name or entity ID"))
+                .disabled(loading || error != nil || availableEntities.isEmpty)
+            if loading {
+                BusyLabel("Reading lights and switches…")
+                Spacer()
+            } else if let error {
+                StatusLabel(error, .failed)
+                Button("Try Again") { refresh += 1 }
+                Spacer()
+            } else if visibleEntities.isEmpty {
+                Text(availableEntities.isEmpty ? "No more lights or switches to add." : "No matching entities.")
+                    .foregroundStyle(.secondary)
+                Spacer()
+            } else {
+                List(visibleEntities) { entity in
+                    Toggle(isOn: Binding(get: { selectedIDs.contains(entity.id) }, set: { selected in
+                        if selected { selectedIDs.insert(entity.id) }
+                        else { selectedIDs.remove(entity.id) }
+                    })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entity.displayName)
+                            if entity.displayName != entity.id { Text(entity.id).font(.callout).foregroundStyle(.secondary) }
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                    .disabled(!selectedIDs.contains(entity.id) && selectedIDs.count >= slotsLeft)
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(selection.count > 1 ? "Add \(selection.count)" : "Add") {
+                    settings.addHomeAssistantEntities(selection)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(selection.isEmpty || selection.count > slotsLeft || loading)
+            }
+        }
+        .padding(20)
+        .frame(width: 490, height: 380)
+        .task(id: refresh) { await loadEntities() }
+    }
+
+    private func loadEntities() async {
+        loading = true
+        error = nil
+        do {
+            let token = settings.homeAssistantToken
+            let url = try settings.homeAssistantCard.connectionURL(token: token)
+            let result = try await HomeAssistantCardDiscovery.entities(baseURL: url, token: token)
+            try Task.checkCancellation()
+            entities = result.sorted { lhs, rhs in
+                let comparison = lhs.displayName.localizedStandardCompare(rhs.displayName)
+                return comparison == .orderedSame ? lhs.id < rhs.id : comparison == .orderedAscending
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            self.error = error.localizedDescription
+        }
+        loading = false
+    }
+}
+
 struct HomeAssistantCardSettings: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var settings: AppSettings
-    @State private var entities: [HomeAssistantCardEntity] = []
-    @State private var query = ""
-    @State private var testTask: Task<Void, Never>?
-    @State private var tested = false
-    @State private var connectionError: String?
     @State private var iconError: String?
-    @State private var setupCode = ""
-    @State private var setupTask: Task<Void, Never>?
-    @State private var setupError: String?
-    @State private var showingCode = false
-    @State private var setupVerified = false
 
     private var configuration: HomeAssistantCardConfiguration { settings.homeAssistantCard }
+    private var bridgeReady: Bool { model.adbStatus.wifi == true && !model.adbStatus.unauthorized }
 
-    @ViewBuilder var body: some View {
-        connectionSection
-        entitySection
-        iconSection
-        coreBarSection
-    }
-
-    private var connectionSection: some View {
-        Section {
-            TextField("Home Assistant URL", text: $settings.homeAssistantCard.baseURL,
-                      prompt: Text("https://home.example.com"))
-            Toggle("Allow HTTP on the local network", isOn: $settings.homeAssistantCard.allowLocalHTTP)
-            if configuration.allowLocalHTTP {
-                StatusLabel("HTTP sends the access token in plain text on your network.", .attention)
-            }
-            CredentialRow("Long-lived access token", value: Binding(
-                get: { settings.homeAssistantToken },
-                set: { value in
-                    if !settings.saveHomeAssistantToken(value) {
-                        connectionError = "Deckhand couldn’t save the access token. Try again."
-                    }
-                }), status: tested ? .working : .unchecked)
-            HStack {
-                Button("Test from This Mac") { testConnection() }
-                    .disabled(testTask != nil || configuration.baseURL.isEmpty || settings.homeAssistantToken.isEmpty)
-                if testTask != nil { BusyLabel("Reading lights and switches…") }
-                Spacer(minLength: 0)
-            }
-            if let connectionError { StatusLabel(connectionError, .failed) }
-            else if tested { StatusLabel("This Mac connected to Home Assistant.", .ok) }
-        } header: {
-            Text("Connection")
-        } footer: {
-            Footnote("Create a long-lived access token in your Home Assistant profile. The test reads entity states from this Mac. The CoreBar connects separately after you send the card.")
+    private var appStatus: (String, StatusKind) {
+        guard model.selectedCoreBar != nil else { return ("No CoreBar selected", .info) }
+        let status = model.vivoCubeHelper
+        if let installed = status.installed {
+            return status.updateAvailable ? ("Update available", .update) : ("Installed \(installed.name)", .ok)
         }
-        .onChange(of: configuration.baseURL) { _ in resetTest(clearEntity: true) }
-        .onChange(of: configuration.allowLocalHTTP) { _ in resetTest() }
-        .onChange(of: settings.homeAssistantToken) { _ in resetTest() }
-        .onDisappear { testTask?.cancel(); testTask = nil }
+        if status.checkedAt != nil { return ("Not installed", .attention) }
+        return ("Install status unavailable", .info)
     }
 
-    private var entitySection: some View {
-        Section("Entity") {
-            if !entities.isEmpty {
-                TextField("Find a light or switch", text: $query, prompt: Text("Name or entity ID"))
-                Picker("Light or switch", selection: Binding(get: { configuration.entityID }, set: selectEntity)) {
+    var body: some View {
+        let entities = settings.homeAssistantEntities
+        return Section {
+            Picker("Entity", selection: Binding(
+                get: { entities.contains { $0.id == configuration.entityID } ? configuration.entityID : "" },
+                set: selectEntity)) {
                     Text("Choose an entity").tag("")
-                    if !configuration.entityID.isEmpty, !visibleEntities.contains(where: { $0.id == configuration.entityID }) {
-                        Text(configuration.displayName).tag(configuration.entityID)
-                    }
-                    ForEach(visibleEntities) { entity in
-                        Text("\(entity.name) (\(entity.id))").tag(entity.id)
-                    }
+                    ForEach(entities) { entity in Text(entity.menuTitle(among: entities)).tag(entity.id) }
                 }
-                if visibleEntities.isEmpty { Text("No matching entities.").foregroundStyle(.secondary) }
-            } else if !configuration.entityID.isEmpty {
-                LabeledContent("Light or switch", value: configuration.displayName)
-            } else {
-                Text(tested ? "No lights or switches found." : "Test the connection to find your lights and switches.")
-                    .foregroundStyle(.secondary)
-            }
-            if let current = entities.first(where: { $0.id == configuration.entityID }) {
-                LabeledContent("Last read state", value: current.state.title)
-            } else if tested, !configuration.entityID.isEmpty {
-                StatusLabel("Home Assistant no longer lists this entity. Choose another one.", .attention)
-            }
-        }
-    }
-
-    private var iconSection: some View {
-        Section("Icon") {
-            Picker("Style", selection: $settings.homeAssistantCard.iconMode) {
+                .disabled(entities.isEmpty)
+            Picker("Icon", selection: $settings.homeAssistantCard.iconMode) {
                 ForEach(HomeAssistantCardIconMode.allCases) { mode in Text(mode.title).tag(mode) }
             }
             if configuration.iconMode == .custom {
@@ -416,111 +496,37 @@ struct HomeAssistantCardSettings: View {
                 customIconRow(state: .off, name: configuration.offImage, keyPath: \.offImage)
                 if let iconError { StatusLabel(iconError, .failed) }
             }
-            HStack(spacing: 14) {
-                preview(state: .on)
-                preview(state: .off)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Cube previews, 240 by 240 pixels")
-        }
-    }
-
-    private var coreBarSection: some View {
-        let helper = model.vivoCubeHelper
-        let helperMissing = helper.checkedAt != nil && helper.installed == nil
-        let verified = setupVerified || model.hasHomeAssistantSetupKey
-        return Section {
-            if helperMissing {
-                StatusLabel("Install VivoCube Helper in Bar System first.", .attention)
-            } else if verified {
-                StatusLabel("VivoCube Helper verified on this CoreBar.", .ok)
-            } else if !model.link.isConnected {
-                StatusLabel("Connect Deckhand to your CoreBar to verify its setup code.", .info)
-            }
-            HStack {
-                Button("Show Setup Code on CoreBar") { handleSetupCode(verify: false) }
-                    .disabled(!model.link.isConnected || helperMissing || setupTask != nil)
-                if !verified || helperMissing {
-                    Button("Open Bar System") { model.nav = .barSystem }
-                }
-            }
-            if showingCode {
-                LabeledContent("CoreBar setup code") {
-                    HStack {
-                        SecureField("CoreBar setup code", text: $setupCode, prompt: Text("12 hexadecimal digits"))
-                            .labelsHidden()
-                            .onSubmit { if canVerifyCode { handleSetupCode(verify: true) } }
-                        Button("Verify") { handleSetupCode(verify: true) }.disabled(!canVerifyCode)
+            LabeledContent("CoreBar app") {
+                HStack {
+                    if model.vivoCubeHelperBusy != nil && model.vivoCubeHelper.checkedAt == nil {
+                        BusyLabel("Checking…")
+                    } else {
+                        StatusLabel(appStatus.0, appStatus.1)
                     }
+                    Button("Open Home Assistant in Apps") { model.openHomeAssistantApp() }
                 }
             }
-            if setupTask != nil { BusyLabel("Contacting CoreBar…") }
-            if let setupError { StatusLabel(setupError, .failed) }
         } header: {
-            Text("CoreBar setup")
+            Text("Home Assistant")
         } footer: {
-            Footnote("Install VivoCube Helper in Bar System and verify the setup code it shows on the CoreBar. Then send your cards from the VivoCube page.")
+            if entities.isEmpty { Footnote("Add a light or switch to Home Assistant in Apps.") }
         }
-        .onChange(of: model.selectedSerial) { _ in resetSetupCode() }
-        .onDisappear { resetSetupCode() }
-    }
-
-    private var canVerifyCode: Bool {
-        let normalized = setupCode.filter { !$0.isWhitespace && $0 != "-" }
-        return model.link.isConnected && setupTask == nil && normalized.utf8.count == 12 &&
-            normalized.utf8.allSatisfy { (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }
-    }
-
-    private func handleSetupCode(verify: Bool) {
-        setupError = nil
-        let code = setupCode
-        setupCode = ""
-        setupTask = Task {
-            do {
-                if verify { try await model.verifyHomeAssistantSetupCode(code) }
-                else { try await model.showHomeAssistantSetupCode() }
-                guard !Task.isCancelled else { return }
-                showingCode = !verify
-                if verify { setupVerified = true }
-            } catch {
-                guard !Task.isCancelled else { return }
-                setupError = error.localizedDescription
-            }
-            setupTask = nil
+        .task(id: model.selectedSerial) { refreshAppStatus() }
+        .onChange(of: bridgeReady) { ready in
+            if ready { refreshAppStatus() }
         }
     }
 
-    private func resetSetupCode() {
-        setupTask?.cancel()
-        setupTask = nil
-        setupError = nil
-        setupCode = ""
-        showingCode = false
-        setupVerified = false
+    private func refreshAppStatus() {
+        if model.selectedCoreBar != nil { model.checkVivoCubeHelper() }
     }
 
-    private var visibleEntities: [HomeAssistantCardEntity] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return entities.filter { entity in
-            term.isEmpty || entity.name.localizedStandardContains(term) || entity.id.localizedStandardContains(term)
-        }
-    }
-
-    private func preview(state: HomeAssistantCardState) -> some View {
-        VStack(spacing: 5) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8).fill(.black)
-                if let rgba = HomeAssistantCard.render(configuration: configuration, state: state),
-                   let png = AppModel.pngData(fromRGBA: rgba, width: HomeAssistantCard.size, height: HomeAssistantCard.size),
-                   let image = NSImage(data: png) {
-                    Image(nsImage: image).resizable().interpolation(.high)
-                }
-            }
-            .frame(width: 120, height: 120)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .accessibilityHidden(true)
-            Text(state.title).font(.caption).foregroundStyle(.secondary)
-        }
+    private func selectEntity(_ id: String) {
+        if !id.isEmpty, !settings.homeAssistantEntities.contains(where: { $0.id == id }) { return }
+        var updated = configuration
+        updated.entityID = id
+        updated.entityName = settings.homeAssistantEntities.first { $0.id == id }?.name ?? ""
+        settings.homeAssistantCard = updated
     }
 
     private func customIconRow(state: HomeAssistantCardState, name: String,
@@ -533,50 +539,6 @@ struct HomeAssistantCardSettings: View {
                     .accessibilityLabel("\(exists ? "Change" : "Choose") \(state.title.lowercased()) image")
             }
         }
-    }
-
-    private func testConnection() {
-        resetTest()
-        let candidate = configuration
-        let token = settings.homeAssistantToken
-        let url: URL
-        do { url = try candidate.connectionURL(token: token) }
-        catch { connectionError = error.localizedDescription; return }
-        testTask = Task {
-            do {
-                let result = try await HomeAssistantCardDiscovery.entities(baseURL: url, token: token)
-                guard !Task.isCancelled else { return }
-                entities = result.sorted { lhs, rhs in
-                        let comparison = lhs.name.localizedStandardCompare(rhs.name)
-                        return comparison == .orderedSame ? lhs.id < rhs.id : comparison == .orderedAscending
-                    }
-                tested = true
-                if let selected = entities.first(where: { $0.id == configuration.entityID }) {
-                    settings.homeAssistantCard.entityName = selected.name
-                }
-            } catch {
-                guard !Task.isCancelled else { return }
-                connectionError = error.localizedDescription
-            }
-            testTask = nil
-        }
-    }
-
-    private func resetTest(clearEntity: Bool = false) {
-        testTask?.cancel()
-        testTask = nil
-        connectionError = nil
-        tested = false
-        entities = []
-        query = ""
-        if clearEntity { selectEntity("") }
-    }
-
-    private func selectEntity(_ id: String) {
-        var updated = configuration
-        updated.entityID = id
-        updated.entityName = entities.first(where: { $0.id == id })?.name ?? ""
-        settings.homeAssistantCard = updated
     }
 
     private func chooseImage(_ state: HomeAssistantCardState,
@@ -595,5 +557,249 @@ struct HomeAssistantCardSettings: View {
         } catch {
             iconError = "The image couldn’t be copied. Choose a readable image under 12 MB."
         }
+    }
+}
+
+struct HomeAssistantAppSettings: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var settings: AppSettings
+    @State private var testTask: Task<Void, Never>?
+    @State private var connectionStatus: ConnectionStatus = .idle
+    @State private var verificationCode = ""
+    @State private var verificationError: String?
+    @State private var showingVerification = false
+    @State private var showingAddEntity = false
+    @State private var applyTask: Task<Void, Never>?
+    @State private var applyStatus: ApplyStatus = .idle
+
+    private enum ConnectionStatus {
+        case idle, connected, failed(String)
+    }
+
+    private enum ApplyStatus {
+        case idle, unsaved, saved, failed(String)
+    }
+
+    private var configuration: HomeAssistantCardConfiguration { settings.homeAssistantCard }
+    private var hasValidConnection: Bool { (try? configuration.connectionURL(token: settings.homeAssistantToken)) != nil }
+    private var canUseCoreBar: Bool {
+        model.selectedCoreBar != nil && model.adbStatus.wifi == true && !model.adbStatus.unauthorized
+    }
+
+    @ViewBuilder var body: some View {
+        connectionSection
+        entitiesSection
+    }
+
+    private var entitiesSection: some View {
+        let entities = settings.homeAssistantEntities
+        let maximum = HomeAssistantEntitySelection.maximumConfiguredCount
+        return Section {
+            ForEach(entities) { entity in
+                LabeledContent {
+                    RemoveMark(title: entity.displayName) { settings.removeHomeAssistantEntity(id: entity.id) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entity.displayName)
+                        if entity.displayName != entity.id { Text(entity.id).font(.callout).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+            Button("Add Entities…") { showingAddEntity = true }
+                .disabled(!hasValidConnection || entities.count >= maximum)
+                .sheet(isPresented: $showingAddEntity) { AddHomeAssistantEntitiesSheet().environmentObject(settings) }
+            if entities.count >= maximum {
+                StatusLabel("The CoreBar supports up to \(maximum) entities.", .info)
+            }
+            if model.homeAssistantAppReady { saveRow }
+        } header: {
+            Text("Entities")
+        } footer: {
+            Footnote("The CoreBar shows every entity in this list. Choose one for the VivoCube in Cube Cards.")
+        }
+        .onChange(of: entities) { _ in applyStatus = .unsaved }
+        .onChange(of: model.selectedSerial) { _ in resetSave() }
+        .onDisappear { resetSave() }
+    }
+
+    private var connectionSection: some View {
+        Section {
+            TextField("Home Assistant URL", text: $settings.homeAssistantCard.baseURL,
+                      prompt: Text("https://home.example.com"))
+            CredentialRow("Long-lived access token", value: Binding(
+                get: { settings.homeAssistantToken },
+                set: { value in
+                    if !settings.saveHomeAssistantToken(value) {
+                        connectionStatus = .failed("Deckhand couldn’t save the access token. Try again.")
+                    }
+                }), status: credentialStatus)
+            if configuration.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http://") || configuration.allowLocalHTTP {
+                Toggle("Allow HTTP on the local network", isOn: $settings.homeAssistantCard.allowLocalHTTP)
+                if configuration.allowLocalHTTP {
+                    StatusLabel("HTTP sends the access token in plain text on your network.", .attention)
+                }
+            }
+            HStack {
+                Button("Test from This Mac") { testConnection() }
+                    .disabled(testTask != nil || settings.homeAssistantCard.baseURL.isEmpty || settings.homeAssistantToken.isEmpty)
+                if testTask != nil { BusyLabel("Connecting…") }
+                switch connectionStatus {
+                case .connected: StatusLabel("Connected", .ok)
+                case .failed, .idle: EmptyView()
+                }
+            }
+            if case .failed(let message) = connectionStatus { StatusLabel(message, .failed) }
+        } header: {
+            Text("Home Assistant connection")
+        } footer: {
+            Footnote("Create a long-lived access token in your Home Assistant profile.")
+        }
+        .onChange(of: configuration.baseURL) { _ in resetConnectionStatus() }
+        .onChange(of: configuration.allowLocalHTTP) { _ in resetConnectionStatus() }
+        .onChange(of: settings.homeAssistantToken) { _ in resetConnectionStatus() }
+        .onDisappear { resetTest() }
+    }
+
+    private var saveRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button("Save to CoreBar") { applyConnection() }
+                    .primaryInline().disabled(!canSaveToCoreBar)
+                if applyTask != nil { BusyLabel("Saving settings…") }
+                else if case .saved = applyStatus { StatusLabel("Saved to CoreBar", .ok) }
+                else if case .unsaved = applyStatus { StatusLabel("Changes to save", .info) }
+            }
+            if case .failed(let message) = applyStatus { StatusLabel(message, .failed) }
+        }
+        .sheet(isPresented: $showingVerification, onDismiss: clearVerification) { verificationSheet }
+    }
+
+    private var verificationSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Verify Home Assistant").font(.headline)
+            Text("Enter the code shown on the CoreBar to save your Home Assistant settings.")
+                .foregroundStyle(.secondary)
+            SecureField("Verification code", text: $verificationCode, prompt: Text("12 hexadecimal digits"))
+                .monospaced()
+                .disabled(applyTask != nil)
+            if let verificationError { StatusLabel(verificationError, .failed) }
+            HStack {
+                if applyTask != nil { BusyLabel("Verifying…") }
+                Spacer()
+                Button("Cancel") { showingVerification = false }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(applyTask != nil)
+                Button("Verify and Save") { applyConnection(code: verificationCode) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canVerifyCode)
+            }
+        }
+        .padding(20)
+        .frame(width: 400)
+        .interactiveDismissDisabled(applyTask != nil)
+    }
+
+    private var canSaveToCoreBar: Bool {
+        canUseCoreBar && hasValidConnection && applyTask == nil &&
+            settings.homeAssistantEntities.count <= HomeAssistantEntitySelection.maximumConfiguredCount
+    }
+
+    private var credentialStatus: CredentialStatus {
+        if case .connected = connectionStatus { return .working }
+        return .unchecked
+    }
+
+    private func testConnection() {
+        resetTest()
+        let token = settings.homeAssistantToken
+        let url: URL
+        do { url = try settings.homeAssistantCard.connectionURL(token: token) }
+        catch { connectionStatus = .failed(error.localizedDescription); return }
+        testTask = Task {
+            do {
+                _ = try await HomeAssistantCardDiscovery.entities(baseURL: url, token: token)
+                guard !Task.isCancelled else { return }
+                connectionStatus = .connected
+            } catch {
+                guard !Task.isCancelled else { return }
+                connectionStatus = .failed(error.localizedDescription)
+            }
+            testTask = nil
+        }
+    }
+
+    private func resetTest() {
+        testTask?.cancel()
+        testTask = nil
+        connectionStatus = .idle
+    }
+
+    private var canVerifyCode: Bool {
+        let normalized = verificationCode.filter { !$0.isWhitespace && $0 != "-" }
+        return canSaveToCoreBar && normalized.utf8.count == 12 &&
+            normalized.utf8.allSatisfy { (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }
+    }
+
+    private func applyConnection(code: String? = nil) {
+        guard canSaveToCoreBar else { return }
+        let configuration = self.configuration
+        let entities = settings.homeAssistantEntities
+        let token = settings.homeAssistantToken
+        let serial = model.selectedSerial
+        applyStatus = .idle
+        verificationError = nil
+        applyTask = Task {
+            defer { if !Task.isCancelled { applyTask = nil } }
+            guard !Task.isCancelled, serial == model.selectedSerial else { return }
+            do {
+                if let code {
+                    try await model.verifyHomeAssistantSetupCode(code)
+                    try Task.checkCancellation()
+                    guard serial == model.selectedSerial else { return }
+                    showingVerification = false
+                }
+                try await model.saveHomeAssistantConnection(configuration: configuration, token: token, entities: entities)
+                guard !Task.isCancelled, serial == model.selectedSerial else { return }
+                if configuration.baseURL == self.configuration.baseURL, configuration.allowLocalHTTP == self.configuration.allowLocalHTTP,
+                   token == settings.homeAssistantToken, entities == settings.homeAssistantEntities {
+                    applyStatus = .saved
+                } else {
+                    applyStatus = .unsaved
+                }
+            } catch HomeAssistantCubeSetupError.verificationNeeded {
+                guard !Task.isCancelled, serial == model.selectedSerial else { return }
+                do {
+                    try await model.showHomeAssistantSetupCode()
+                    guard !Task.isCancelled, serial == model.selectedSerial else { return }
+                    clearVerification()
+                    showingVerification = true
+                } catch {
+                    guard !Task.isCancelled, serial == model.selectedSerial else { return }
+                    applyStatus = .failed(error.localizedDescription)
+                }
+            } catch {
+                guard !Task.isCancelled, serial == model.selectedSerial else { return }
+                if showingVerification { verificationError = error.localizedDescription }
+                else { applyStatus = .failed(error.localizedDescription) }
+            }
+        }
+    }
+
+    private func resetConnectionStatus() {
+        resetTest()
+        applyStatus = .unsaved
+    }
+
+    private func resetSave() {
+        applyTask?.cancel()
+        applyTask = nil
+        applyStatus = .idle
+        showingVerification = false
+        clearVerification()
+    }
+
+    private func clearVerification() {
+        verificationError = nil
+        verificationCode = ""
     }
 }

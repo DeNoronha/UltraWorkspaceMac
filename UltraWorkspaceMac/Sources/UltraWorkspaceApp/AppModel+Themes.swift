@@ -10,11 +10,7 @@ extension AppModel {
     /// Widget id used for layer N (layer 1 → 101, the id "Recover display" falls back to).
     static func widgetId(forLayer n: Int) -> Int { 100 + n }
     private static func homeAssistantWidgetId(_ state: HomeAssistantCardState, layer: Int) -> Int {
-        switch state {
-        case .off: 200 + layer
-        case .on: 300 + layer
-        case .unavailable: 400 + layer
-        }
+        HomeAssistantCubeWidgets(layer: layer)[state]
     }
     /// Seconds to let the VivoCube download + apply a package after the CoreBar
     /// accepts it (`state:200` only means the module acknowledged the command).
@@ -30,10 +26,22 @@ extension AppModel {
             cubeProgress.failNow("Pair a CoreBar with a VivoCube first."); themeRunning = false; return
         }
         guard !cards.isEmpty else { cubeProgress.failNow("Add at least one card."); themeRunning = false; return }
-        if cards.contains(.homeAssistant), !settings.homeAssistantCardReady {
-            cubeProgress.failNow("Set up the Home Assistant connection and select an entity before sending.")
-            themeRunning = false
-            return
+        let homeAssistant: HomeAssistantCubePublication?
+        if cards.contains(.homeAssistant) {
+            guard settings.homeAssistantCardReady else {
+                cubeProgress.failNow("Set up the Home Assistant connection and select an entity before sending.")
+                themeRunning = false
+                return
+            }
+            guard let publication = HomeAssistantCubePublication(configuration: settings.homeAssistantCard,
+                                                                 token: settings.homeAssistantToken) else {
+                cubeProgress.failNow("Could not draw the Home Assistant icons.")
+                themeRunning = false
+                return
+            }
+            homeAssistant = publication
+        } else {
+            homeAssistant = nil
         }
         let timed = settings.vivoSwitchMode == .timed && cards.count > 1
         themeRunning = timed
@@ -45,7 +53,19 @@ extension AppModel {
         themeTask = Task {
             defer { if timed { self.themeRunning = false } }
             self.cubeProgress.run("render")
-            guard await self.uploadPackage(cards, settings: settings, session: session, serial: serial, force: true) else {
+            if homeAssistant != nil {
+                do {
+                    try await self.requireVivoCubeHelperForSend(session: session)
+                } catch is CancellationError {
+                    return
+                } catch {
+                    self.cubeProgress.fail("render", error.localizedDescription)
+                    settings.vivoRotationOn = false
+                    return
+                }
+            }
+            guard await self.uploadPackage(cards, settings: settings, homeAssistant: homeAssistant,
+                                           session: session, serial: serial, force: true) else {
                 // Timed switching stays wanted (vivoRotationOn): try the whole Send again in a minute instead of
                 // leaving the cube on one card until someone presses Send (seen after a restart, "reply error:238").
                 if timed, !Task.isCancelled {
@@ -68,20 +88,29 @@ extension AppModel {
             }
             self.cubeProgress.done("apply")
             self.cubeProgress.run("show")
-            let code = await self.showCubeCard(1, session: session, serial: serial)
             var helperMessage: String?
             if self.lastPublishedHomeAssistantLayer != nil || self.hasHomeAssistantSetupKey {
                 do {
-                    try await self.configureHomeAssistantCube(settings: settings, session: session, serial: serial, layer: self.lastPublishedHomeAssistantLayer)
+                    try await self.configureHomeAssistantCube(homeAssistant, session: session, serial: serial,
+                                                               layer: self.lastPublishedHomeAssistantLayer)
                     if self.lastPublishedHomeAssistantLayer != nil {
-                        helperMessage = "Home Assistant is configured on the CoreBar. Tap control requires a launcher binding."
+                        let wired = self.modules.contains { $0.serial == serial && $0.wiredNode != nil }
+                        helperMessage = wired ? "Home Assistant is configured on the CoreBar for wired VivoCube taps."
+                            : "Home Assistant is configured on the CoreBar. Wireless taps require a launcher binding."
                     }
                 } catch is CancellationError {
                     return
                 } catch {
-                    helperMessage = "CoreBar Home Assistant setup: \(error.localizedDescription)"
+                    let message = "CoreBar Home Assistant setup: \(error.localizedDescription)"
+                    if homeAssistant != nil {
+                        self.cubeProgress.fail("show", message)
+                        settings.vivoRotationOn = false
+                        return
+                    }
+                    helperMessage = message
                 }
             }
+            let code = await self.showCubeCard(1, session: session, serial: serial)
             if code == 200 { self.cubeProgress.done("show", note: self.vivoLayerNames.first) }
             else { self.cubeProgress.fail("show", "The bar did not confirm the card switch. Try “Fix black screen” under Maintenance.") }
             self.say(timed ? "Cube: \(cards.map { settings.cardTitle($0) }.joined(separator: ", ")) — switching every \(interval) s."
@@ -100,8 +129,21 @@ extension AppModel {
                     // One attempt per refresh interval, whatever the outcome: a failing upload is not something to
                     // hammer every tick (2026-11-04: 259 retries in two hours, a failure line in Activity each time).
                     lastRefresh = Date()
-                    if await self.uploadPackage(cards, settings: settings, session: session, serial: serial, force: false) {
+                    let previousHomeAssistantLayer = self.lastPublishedHomeAssistantLayer
+                    if await self.uploadPackage(cards, settings: settings, homeAssistant: homeAssistant,
+                                                session: session, serial: serial, force: false) {
                         try? await Task.sleep(nanoseconds: Self.vivoSettleSeconds * 1_000_000_000)
+                        if !Task.isCancelled, previousHomeAssistantLayer != self.lastPublishedHomeAssistantLayer {
+                            do {
+                                try await self.configureHomeAssistantCube(homeAssistant, session: session, serial: serial,
+                                                                          layer: self.lastPublishedHomeAssistantLayer,
+                                                                          includeConnection: false)
+                            } catch is CancellationError {
+                                break
+                            } catch {
+                                self.say("Home Assistant could not follow the card order: \(error.localizedDescription)")
+                            }
+                        }
                     }
                     if Task.isCancelled { break }
                 }
@@ -198,33 +240,39 @@ extension AppModel {
     /// accepted upload rewrites the cube's flash and uses one of the launcher's upload slots (see
     /// `CoreBarSession.UploadReply.launcherExhausted`). When the launcher is out of slots, Deckhand restarts it
     /// over ADB and sends once more.
-    private func uploadPackage(_ themes: [Theme], settings: AppSettings, session: CoreBarSession, serial: String, force: Bool) async -> Bool {
+    private func uploadPackage(_ themes: [Theme], settings: AppSettings, homeAssistant: HomeAssistantCubePublication?,
+                               session: CoreBarSession, serial: String, force: Bool) async -> Bool {
         var layers: [DeployPackager.Layer] = []
         var names: [String] = []
         var previews: [Int: NSImage] = [:]
+        var widgetPreviews: [Int: NSImage] = [:]
         var homeAssistantLayer: Int?
         for t in themes {
+            let layer = names.count + 1
+            if t == .homeAssistant, let homeAssistant {
+                homeAssistantLayer = layer
+                names.append(settings.cardTitle(t))
+                let variants: [(HomeAssistantCardState, [UInt8])] = [
+                    (.unavailable, homeAssistant.unavailable), (.off, homeAssistant.off), (.on, homeAssistant.on)
+                ]
+                for (state, rgba) in variants {
+                    let widget = Self.homeAssistantWidgetId(state, layer: layer)
+                    let bin = DeviceImage.encode(width: 240, height: 240, rgba: rgba)
+                    layers.append(.init(layerId: layer, widgetId: widget, defaultBin: bin, pressedBin: bin))
+                    if let png = Self.pngData(fromRGBA: rgba, width: 240, height: 240), let image = NSImage(data: png) {
+                        widgetPreviews[widget] = image
+                        if state == .unavailable { previews[layer] = image }
+                    }
+                }
+                continue
+            }
             guard let rgba = await renderTheme(t, settings: settings) else {
                 say("\(settings.cardTitle(t)): could not be drawn — skipped."); continue
             }
-            let layer = names.count + 1
             names.append(settings.cardTitle(t))
             if let png = Self.pngData(fromRGBA: rgba, width: 240, height: 240), let img = NSImage(data: png) { previews[layer] = img }
             let bin = DeviceImage.encode(width: 240, height: 240, rgba: rgba)
-            if t == .homeAssistant {
-                homeAssistantLayer = layer
-                layers.append(.init(layerId: layer, widgetId: Self.homeAssistantWidgetId(.unavailable, layer: layer), defaultBin: bin, pressedBin: bin))
-                for state: HomeAssistantCardState in [.off, .on] {
-                    guard let rgba = HomeAssistantCard.render(configuration: settings.homeAssistantCard, state: state) else {
-                        cubeProgress.fail("render", "Could not draw the Home Assistant icons.")
-                        return false
-                    }
-                    let bin = DeviceImage.encode(width: 240, height: 240, rgba: rgba)
-                    layers.append(.init(layerId: layer, widgetId: Self.homeAssistantWidgetId(state, layer: layer), defaultBin: bin, pressedBin: bin))
-                }
-            } else {
-                layers.append(.init(layerId: layer, widgetId: Self.widgetId(forLayer: layer), defaultBin: bin, pressedBin: bin))
-            }
+            layers.append(.init(layerId: layer, widgetId: Self.widgetId(forLayer: layer), defaultBin: bin, pressedBin: bin))
         }
         guard !layers.isEmpty else { cubeProgress.fail("render", "None of the cards could be drawn."); return false }
         cubeProgress.done("render")
@@ -256,6 +304,7 @@ extension AppModel {
             settings.vivoLayerCount = names.count
             vivoLayerNames = names
             vivoLayerImages = previews
+            vivoHomeAssistantWidgetImages = widgetPreviews
             vivoLayerIndex = 0
             lastCubeSentAt = Date()
             lastCubeDigest = digest
@@ -371,13 +420,15 @@ extension AppModel {
 
     /// Render a widget to an NSImage for an on-screen preview (240×240 cube).
     /// Pure/local — never touches the device.
-    func previewImage(_ theme: Theme, settings: AppSettings) async -> NSImage? {
-        guard let rgba = await renderTheme(theme, settings: settings),
+    func previewImage(_ theme: Theme, settings: AppSettings,
+                      homeAssistantState: HomeAssistantCardState = .unavailable) async -> NSImage? {
+        guard let rgba = await renderTheme(theme, settings: settings, homeAssistantState: homeAssistantState),
               let png = AppModel.pngData(fromRGBA: rgba, width: 240, height: 240) else { return nil }
         return NSImage(data: png)
     }
 
-    private func renderTheme(_ theme: Theme, settings: AppSettings) async -> [UInt8]? {
+    private func renderTheme(_ theme: Theme, settings: AppSettings,
+                             homeAssistantState: HomeAssistantCardState = .unavailable) async -> [UInt8]? {
         switch theme {
         case .weather:
             do {
@@ -417,7 +468,7 @@ extension AppModel {
         case .picture:
             return Self.pictureRGBA(path: settings.vivoPicturePath, size: 240)
         case .homeAssistant:
-            return HomeAssistantCard.render(configuration: settings.homeAssistantCard, state: .unavailable)
+            return HomeAssistantCard.render(configuration: settings.homeAssistantCard, state: homeAssistantState)
         }
     }
 

@@ -18,20 +18,20 @@ class HomeAssistantSetupActivity : Activity() {
             setBackgroundColor(Color.rgb(18, 20, 24))
         }
         val title = TextView(this).apply {
-            text = "Home Assistant VivoCube"
+            text = "Verify Home Assistant"
             textSize = 20f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         }
         val code = TextView(this).apply {
-            text = "Loading setup code…"
+            text = "Loading verification code…"
             textSize = 26f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         }
         val caption = TextView(this).apply {
-            text = "Match this setup code in Deckhand."
+            text = "Enter this code in Deckhand to save your Home Assistant settings."
             textSize = 14f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
@@ -40,11 +40,11 @@ class HomeAssistantSetupActivity : Activity() {
         content.addView(code)
         content.addView(caption)
         setContentView(content)
-        thread(name = "Home Assistant setup") {
+        thread(name = "Home Assistant verification") {
             val result = runCatching { HomeAssistantCubeProvisioning.setupCode(applicationContext) }
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
-                    code.text = result.getOrDefault("Setup code unavailable")
+                    code.text = result.getOrDefault("Verification code unavailable")
                     if (result.isFailure) caption.text = "Close this screen and try again."
                 }
             }
