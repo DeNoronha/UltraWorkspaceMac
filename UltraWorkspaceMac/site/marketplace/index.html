@@ -189,8 +189,12 @@
   var side = document.getElementById('side'), view = document.getElementById('view'), status = document.getElementById('status'), dlg = document.getElementById('detail');
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function safeUrl(u) { return /^https:\/\//.test(u || '') ? u : ''; }
-  function isDeckhand(i) { return i.publisher === 'De Noronha Consulting'; }
+  function isDeckhand(i) { return i.distribution === 'bundled-with-deckhand'; }
   function glyph(i) { return CARD_GLYPH[i.id.split('.').pop()] || '▢'; }
+  function itemIcon(i) {
+    var url = safeUrl(i.icon);
+    return url ? '<img src="' + esc(url) + '" alt="" loading="lazy">' : '<span>' + glyph(i) + '</span>';
+  }
   function where(i) {
     if (i.distribution === 'bundled-with-deckhand') return 'Ships with Deckhand';
     if (i.distribution === 'vendor-store') return "Vendor's store";
@@ -199,15 +203,14 @@
   }
   function banner(i, extra) {
     var c = 'banner' + (extra ? ' ' + extra : ''), b = safeUrl(i.banner), ic = safeUrl(i.icon);
-    if (i.kind === 'cube-card') return '<div class="' + c + ' cube"><div class="glyph"><span>' + glyph(i) + '</span></div><span class="tagline">VivoCube · 240 × 240</span></div>';
+    if (i.kind === 'cube-card') return '<div class="' + c + ' cube"><div class="glyph">' + itemIcon(i) + '</div><span class="tagline">VivoCube · 240 × 240</span></div>';
     if (b && /\/screens\/bar-/.test(b)) return '<div class="' + c + ' strip"><img class="shot" src="' + esc(b) + '" alt="" loading="lazy"><span class="tagline">On the CoreBar</span></div>';
     if (b && b !== ic) return '<div class="' + c + '"><img class="shot" src="' + esc(b) + '" alt="" loading="lazy"></div>';
     return '<div class="' + c + '">' + (ic ? '<div class="blur" style="background-image:url(&quot;' + esc(ic) + '&quot;)"></div><div class="glyph"><img src="' + esc(ic) + '" alt="" loading="lazy"></div>' : '') + '</div>';
   }
   function card(i) {
-    var ic = safeUrl(i.icon), icon = i.kind === 'cube-card' || !ic ? '<span>' + glyph(i) + '</span>' : '<img src="' + esc(ic) + '" alt="" loading="lazy">';
     return '<button class="item" type="button" data-id="' + esc(i.id) + '">' + banner(i) +
-      '<div class="info"><div class="ico">' + icon + '</div><div>' +
+      '<div class="info"><div class="ico">' + itemIcon(i) + '</div><div>' +
       '<h3>' + esc(i.name) + '</h3><p class="by">by ' + esc(i.publisher) + (i.category ? ' · ' + esc(i.category) : '') + '</p>' +
       '<p class="sum">' + esc(i.summary) + '</p>' +
       '<div class="badges"><span class="badge-v">v' + esc(i.version) + '</span><span class="badge-s">' + esc(where(i)) + '</span></div>' +
