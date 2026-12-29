@@ -58,6 +58,7 @@ let flavors: [Flavor] = [
     Flavor(name: "seo", top: "4f46e5", bottom: "1e1b4b", glyphColor: "ffffff", glyph: .fluent("magnifying_glass_tilted_right_3d.png")),
     Flavor(name: "portfolio", top: "15803d", bottom: "052e16", glyphColor: "ffffff", glyph: .fluent("money_bag_3d.png")),
     Flavor(name: "status", top: "0ea5e9", bottom: "0c2a4a", glyphColor: "ffffff", glyph: .fluent("cloud_3d.png")),
+    Flavor(name: "serverstats", top: "14644f", bottom: "102622", glyphColor: "ffffff", glyph: .fluent("chart_increasing_3d.png")),
     Flavor(name: "actions", top: "334155", bottom: "0d1117", glyphColor: "ffffff", glyph: .fluent("gear_3d.png")),
     Flavor(name: "jira", top: "2684ff", bottom: "0a2a5c", glyphColor: "ffffff", glyph: .fluent("card_index_dividers_3d.png")),
     Flavor(name: "climate", top: "f97316", bottom: "7c2d12", glyphColor: "ffffff", glyph: .fluent("thermometer_3d.png")),

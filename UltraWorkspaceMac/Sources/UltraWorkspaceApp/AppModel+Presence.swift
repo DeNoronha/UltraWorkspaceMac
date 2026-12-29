@@ -150,8 +150,8 @@ struct AdbBridge {
         await run(["-s", device, "uninstall", package], timeout: 60)
     }
 
-    func shell(_ cmd: String) async -> String {
-        await run(["-s", device, "shell", cmd], timeout: 10)
+    func shell(_ cmd: String, timeout: TimeInterval = 10) async -> String {
+        await run(["-s", device, "shell", cmd], timeout: timeout)
     }
 
     /// Serials of devices attached over USB (anything `adb devices` lists that is not an ip:port).

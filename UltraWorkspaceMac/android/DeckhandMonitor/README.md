@@ -26,6 +26,7 @@ A tiny full-screen kiosk app for the Sanytron UltraBar X CoreBar (Android 10, 14
 | seo | nl.denoronha.deckhand.seo | SEO | /seo (from the Mac: site check, PageSpeed Insights, Search Console, `SiteFeed.swift`) |
 | portfolio | nl.denoronha.deckhand.portfolio | Portfolio | /portfolio (from the Mac: Kraken balances, prices and candles, `KrakenFeed.swift`) |
 | status | nl.denoronha.deckhand.status | Cloud Status | /status (on the bar: the official status pages of Microsoft, AWS, Google, Slack and Statuspage sites, `onbar/StatusFeed.kt`) |
+| serverstats | nl.denoronha.deckhand.serverstats | Server Stats | /serverstats (on the bar: configured Beszel, TrueNAS and Glances endpoints) |
 | actions | nl.denoronha.deckhand.actions | GitHub Actions | /actions (from the Mac: your workflow runs with a read-only token, `ActionsFeed.swift`) |
 | jira | nl.denoronha.deckhand.jira | Jira Board | /jira (from the Mac: one board's columns and cards with your Atlassian API token, `JiraFeed.swift`) |
 | connection | nl.denoronha.deckhand.connection | Connection | /connection (from the Mac: the path to the internet hop by hop, a verdict, and an ASUS router, `ConnectionFeed.swift`) |
@@ -90,13 +91,23 @@ Requires JDK 21, the Android command-line tools with `platforms;android-34`, and
 ```sh
 cd android/DeckhandMonitor
 JAVA_HOME=/opt/homebrew/opt/openjdk@21 ANDROID_HOME=/opt/homebrew/share/android-commandlinetools ./gradlew assembleDebug
-for f in monitor:Monitor claude:Claude crypto:Crypto weather:Weather music:Music audiobooks:Audiobooks calendar:Calendar flights:Flights sky:Sky news:News verse:Verse tasks:Tasks haven:Haven tide:Tide strava:Training cask:Cask schiphol:Schiphol teletekst:Teletekst earth:Earth seo:SEO portfolio:Portfolio status:Status actions:Actions jira:Jira climate:Climate books:Books traffic:Traffic connection:Connection chess:Chess teams:Teams walk:Walk; do cp app/build/outputs/apk/${f%%:*}/debug/app-${f%%:*}-debug.apk ../../dist/bar-apps/Deckhand${f##*:}.apk; done
+for f in monitor:Monitor claude:Claude crypto:Crypto weather:Weather music:Music audiobooks:Audiobooks calendar:Calendar flights:Flights sky:Sky news:News verse:Verse tasks:Tasks haven:Haven tide:Tide strava:Training cask:Cask schiphol:Schiphol teletekst:Teletekst earth:Earth seo:SEO portfolio:Portfolio status:Status serverstats:ServerStats actions:Actions jira:Jira climate:Climate books:Books traffic:Traffic connection:Connection chess:Chess teams:Teams walk:Walk; do cp app/build/outputs/apk/${f%%:*}/debug/app-${f%%:*}-debug.apk ../../dist/bar-apps/Deckhand${f##*:}.apk; done
 cp ../../dist/bar-apps/DeckhandMonitor.apk ../../dist/DeckhandMonitor.apk
 ```
 
-`assembleDebug` builds all thirty-one page flavors, the screensaver and Deckhand Home; `assembleClaudeDebug` etc. builds one, `:home:assembleDebug` only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`).
+`assembleDebug` builds all page flavors, the screensaver and Deckhand Home; `assembleClaudeDebug` etc. builds one, `:home:assembleDebug` only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`).
 
 The debug-signed APK is fine for the bar (it is an eng build). Kotlin, no Compose, no AndroidX. The Mac app installs these APKs from the Apps page (switch **Installed on the bar**, over Wi-Fi ADB; Settings → Debug bridge turns Wi-Fi ADB on over USB and keeps it on after reboots); `packaging/make-app.sh` bundles whatever is in `dist/bar-apps/` into Deckhand.app, so rebuild here before a release.
+
+## Server Stats
+
+Build `./gradlew :app:assembleServerstatsDebug` and copy
+`app/build/outputs/apk/serverstats/debug/app-serverstats-debug.apk` to
+`../../dist/bar-apps/DeckhandServerStats.apk` before packaging Deckhand.
+
+Install it from **Apps → Server Stats** in Deckhand. Open Server Stats on the CoreBar to see its setup code, then enter the code in Deckhand. Add a source, test it from the bar, select the disks or pools you want to see, and save. Tap the Server Stats title on the bar to see the code again.
+
+The CoreBar stores the applied configuration and fetches readings directly. Its network must be able to reach each source. The Mac is used for installation and configuration. Use a read-only account for credentialed sources and an HTTPS endpoint with a certificate the CoreBar trusts.
 
 ## Install by hand
 

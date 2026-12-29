@@ -52,6 +52,7 @@ android {
             Triple("seo", "nl.denoronha.deckhand.seo", "SEO"),
             Triple("portfolio", "nl.denoronha.deckhand.portfolio", "Portfolio"),
             Triple("status", "nl.denoronha.deckhand.status", "Cloud Status"),
+            Triple("serverstats", "nl.denoronha.deckhand.serverstats", "Server Stats"),
             Triple("actions", "nl.denoronha.deckhand.actions", "GitHub Actions"),
             Triple("jira", "nl.denoronha.deckhand.jira", "Jira Board"),
             Triple("climate", "nl.denoronha.deckhand.climate", "Climate"),
@@ -64,8 +65,8 @@ android {
             // Not a page of its own: the bar's screensaver, showing the pages Deckhand names (src/screensaver).
             Triple("screensaver", "nl.denoronha.deckhand.screensaver", "Deckhand Screensaver"),
         )
-        // These fetch their own data on the bar (1.9): page and feeds in the APK, only config.json from the Mac.
-        val onBar = setOf("flights", "crypto", "weather", "sky", "news", "verse", "tide", "teletekst", "earth", "status", "chess")
+        // These fetch their own data on the bar.
+        val onBar = setOf("flights", "crypto", "weather", "sky", "news", "verse", "tide", "teletekst", "earth", "status", "chess", "serverstats")
         for ((flavor, appId, label) in pages) {
             create(flavor) {
                 dimension = "page"
@@ -88,4 +89,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

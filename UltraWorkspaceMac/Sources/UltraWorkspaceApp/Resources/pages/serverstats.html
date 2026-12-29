@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1424,height=280,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Server Stats</title>
+<style>
+@font-face {
+  font-family: Geist;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/serverstats/geist.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/serverstats/geist-mono.woff2") format("woff2");
+}
+:root {
+  color-scheme: dark;
+  --bar-background: #0a0a0a;
+  --bar-foreground: #fafafa;
+  --bar-muted: #a3a3a3;
+  --bar-border: #292929;
+  --bar-track: #303030;
+  --bar-accent: #89e5bf;
+  --bar-scrollbar: #444;
+  --numbers: "Geist Mono", ui-monospace, monospace;
+}
+@supports (color: oklch(0.1 0 0)) {
+  :root {
+    --bar-background: oklch(0.145 0 0);
+    --bar-foreground: oklch(0.985 0 0);
+    --bar-muted: oklch(0.708 0 0);
+    --bar-border: oklch(1 0 0 / 13%);
+    --bar-track: oklch(0.31 0 0);
+    --bar-accent: oklch(0.87 0.12 163);
+    --bar-scrollbar: oklch(0.38 0 0);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; overflow: hidden; background: var(--bar-background); }
+h1, h2, p, dl, dd { margin: 0; }
+.corebar {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1424px;
+  height: 280px;
+  overflow: hidden;
+  background: var(--bar-background);
+  color: var(--bar-foreground);
+  font-family: Geist, system-ui, sans-serif;
+  line-height: 1.2;
+}
+.bar-header {
+  height: 48px;
+  flex: none;
+  margin-left: 22px; margin-right: 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--bar-border);
+}
+h1 { font-size: 22px; letter-spacing: -0.045em; font-weight: 650; }
+.summary {
+  color: var(--bar-muted);
+  font: 11px var(--numbers);
+  white-space: nowrap;
+  margin-left: 12px;
+}
+.rail {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 13px 22px 7px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 22px;
+}
+.rail::-webkit-scrollbar { height: 8px; }
+.rail::-webkit-scrollbar-track { background: var(--bar-background); margin-left: 22px; margin-right: 22px; }
+.rail::-webkit-scrollbar-thumb {
+  background: var(--bar-scrollbar);
+  border: 2px solid var(--bar-background);
+  border-radius: 6px;
+}
+.rail:focus-visible, .storage-list:focus-visible { outline: 1px solid var(--bar-accent); outline-offset: -2px; }
+.tile {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 326px;
+  max-width: calc(100vw - 44px);
+  min-width: 0;
+  padding-left: 18px; padding-right: 18px;
+  border-left: 1px solid var(--bar-border);
+  scroll-snap-align: start;
+}
+.tile:first-child { padding-left: 0; border-left: 0; }
+.tile:last-child { padding-right: 0; }
+.tile-header { display: flex; justify-content: space-between; align-items: flex-start; }
+.tile h2 {
+  font-size: 20px;
+  line-height: 1.15;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.provider { font-size: 11px; color: var(--bar-muted); margin-top: 3px; }
+.state {
+  color: var(--bar-accent);
+  font-size: 10px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  margin-top: 5px;
+  margin-left: 8px;
+  white-space: nowrap;
+}
+.state::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+  margin-right: 5px;
+}
+.state:not(.online) { color: var(--bar-muted); }
+.usage { margin-top: 10px; display: grid; gap: 5px; }
+.reading {
+  display: grid;
+  grid-template-columns: 4ch minmax(0, 1fr) 4.6ch;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--numbers);
+}
+.reading dt, .storage-name, .temp dt { font-size: 11px; color: var(--bar-muted); }
+.reading dd, .storage-row dd { display: contents; }
+.value, .storage-value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.value { font-size: 15px; font-weight: 600; }
+.unit { margin-left: 1px; font-size: 10px; color: var(--bar-muted); }
+.track { overflow: hidden; height: 5px; border-radius: 9px; background: var(--bar-track); }
+.track.capacity-only { visibility: hidden; }
+.track > span { display: block; height: 100%; border-radius: inherit; background: var(--bar-accent); }
+.temperatures { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 14px; margin-top: 8px; }
+.temp { display: flex; align-items: center; justify-content: space-between; font-family: var(--numbers); }
+.temp dt { white-space: nowrap; }
+.temp dd { font-size: 13px; margin-left: 3px; }
+.storage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: 9px;
+  border-top: 1px solid var(--bar-border);
+  padding-top: 7px;
+}
+.storage h3 { margin: 0 0 4px; font-size: 11px; font-weight: 550; }
+.storage-list { max-height: 51px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; scrollbar-color: var(--bar-scrollbar) transparent; }
+.storage-row {
+  min-height: 17px;
+  display: grid;
+  grid-template-columns: minmax(0, 13ch) minmax(16px, 1fr) 5.6ch;
+  align-items: center;
+  gap: 9px;
+  font: 11px var(--numbers);
+}
+.storage-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.storage-row .track { height: 4px; }
+.storage-issue { color: var(--bar-muted); white-space: nowrap; }
+.storage-empty { color: var(--bar-muted); font-size: 11px; }
+
+[hidden] { display: none !important; }
+.title-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.title-button:disabled { cursor: default; }
+.title-button:focus-visible, .dialog-close:focus-visible { outline: 1px solid var(--bar-accent); outline-offset: 4px; }
+.empty { margin: 28px 22px; color: var(--bar-muted); font-size: 14px; }
+.empty h2, dialog h2 { color: var(--bar-foreground); font-size: 17px; font-weight: 650; margin-bottom: 8px; }
+.code { display: block; margin-top: 12px; color: var(--bar-accent); font: 18px var(--numbers); letter-spacing: 0.06em; }
+dialog {
+  width: 300px;
+  padding: 18px;
+  border: 1px solid var(--bar-border);
+  border-radius: 8px;
+  background: var(--bar-background);
+  color: var(--bar-muted);
+  font-size: 13px;
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
+dialog form { text-align: right; margin-top: 12px; }
+.dialog-close {
+  padding: 6px 12px;
+  border: 1px solid var(--bar-border);
+  border-radius: 4px;
+  background: none;
+  color: var(--bar-foreground);
+  font: inherit;
+}
+</style>
+</head>
+<body>
+<main class="corebar" aria-label="Server Stats on CoreBar">
+  <header class="bar-header">
+    <h1><button type="button" class="title-button" aria-label="Server Stats, show device setup code" aria-haspopup="dialog" id="show-code" disabled>Server Stats</button></h1>
+    <p class="summary" id="connected"></p>
+  </header>
+  <section class="rail" id="machines" aria-label="Machine tiles, scroll horizontally" tabindex="0" hidden></section>
+  <section class="empty" id="empty" aria-live="polite">
+    <h2 id="empty-title">Connecting…</h2>
+    <p id="empty-message"></p>
+    <code class="code" id="empty-code" hidden></code>
+  </section>
+  <dialog id="setup" aria-labelledby="setup-title">
+    <h2 id="setup-title">Verify this CoreBar</h2>
+    <p>Enter this code in Deckhand when connecting to Server Stats.</p>
+    <code class="code" id="setup-code"></code>
+    <form method="dialog"><button type="submit" class="dialog-close">Close</button></form>
+  </dialog>
+</main>
+<script>
+'use strict';
+
+const rail = document.getElementById('machines');
+const summary = document.getElementById('connected');
+const empty = document.getElementById('empty');
+const emptyTitle = document.getElementById('empty-title');
+const emptyMessage = document.getElementById('empty-message');
+const emptyCode = document.getElementById('empty-code');
+const showCode = document.getElementById('show-code');
+const setup = document.getElementById('setup');
+const code = document.getElementById('setup-code');
+
+const providerNames = { beszel: 'Beszel', truenas: 'TrueNAS', glances: 'Glances' };
+const stateNames = { connecting: 'Connecting', online: 'Online', stale: 'Stale', offline: 'Offline', auth: 'Check credentials' };
+const tiles = new Map();
+
+function make(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function setText(node, text) {
+  const value = String(text);
+  if (node.textContent !== value) node.textContent = value;
+}
+
+function valueNodes(className) {
+  const root = make('span', className);
+  const amount = document.createTextNode('');
+  const unit = make('span', 'unit');
+  root.append(amount, unit);
+  return { root, amount, unit };
+}
+
+function setValue(nodes, value, unit) {
+  const text = value === null ? '—' : String(value);
+  if (nodes.amount.data !== text) nodes.amount.data = text;
+  setText(nodes.unit, value === null ? '' : unit);
+  if (value === null) nodes.root.setAttribute('aria-label', 'Unavailable');
+  else nodes.root.removeAttribute('aria-label');
+}
+
+function makeMeter(label, storageRow) {
+  const row = make('div', storageRow ? 'storage-row' : 'reading');
+  const title = make('dt', storageRow ? 'storage-name' : '', label);
+  const detail = make('dd');
+  const track = make('span', 'track');
+  track.setAttribute('aria-hidden', 'true');
+  const fill = make('span');
+  track.append(fill);
+  const value = valueNodes(storageRow ? 'storage-value' : 'value');
+  detail.append(track);
+  const issue = storageRow ? make('span', 'storage-issue') : null;
+  if (issue) {
+    issue.hidden = true;
+    detail.append(issue);
+  }
+  detail.append(value.root);
+  row.append(title, detail);
+  return { root: row, title, track, fill, value, issue };
+}
+
+function numberOrNull(value) {
+  return Number.isFinite(value) ? value : null;
+}
+
+function percentOrNull(value) {
+  return Number.isFinite(value) ? Math.round(Math.max(0, Math.min(100, value))) : null;
+}
+
+function setMeter(meter, percent, capacity) {
+  meter.track.classList.toggle('capacity-only', capacity !== null);
+  meter.fill.style.width = (percent === null ? 0 : percent) + '%';
+  if (capacity !== null) {
+    const size = formatCapacity(capacity);
+    setValue(meter.value, size.amount, size.unit);
+  } else {
+    setValue(meter.value, percent, '%');
+  }
+}
+
+function formatCapacity(bytes) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+  let amount = Math.max(0, bytes);
+  let unitIndex = 0;
+  while (amount >= 1000 && unitIndex < units.length - 1) {
+    amount /= 1000;
+    unitIndex++;
+  }
+  const rounded = amount < 10 ? Number(amount.toFixed(1)) : Math.round(amount);
+  return { amount: rounded, unit: units[unitIndex] };
+}
+
+function makeTemp(label) {
+  const row = make('div', 'temp');
+  const detail = make('dd');
+  const value = valueNodes('temperature-value');
+  detail.append(value.root);
+  row.append(make('dt', '', label), detail);
+  return { root: row, value };
+}
+
+function makeTile() {
+  const root = make('article', 'tile');
+  const name = make('h2');
+  const state = make('span', 'state');
+  const heading = make('div', 'tile-header');
+  heading.append(name, state);
+
+  const provider = make('p', 'provider');
+  const usage = make('dl', 'usage');
+  const cpu = makeMeter('CPU', false);
+  const ram = makeMeter('RAM', false);
+  usage.append(cpu.root, ram.root);
+
+  const temperatures = make('dl', 'temperatures');
+  const cpuTemp = makeTemp('CPU temp');
+  const gpuTemp = makeTemp('GPU temp');
+  temperatures.append(cpuTemp.root, gpuTemp.root);
+
+  const storage = make('section', 'storage');
+  const storageList = make('dl', 'storage-list');
+  const noStorage = make('p', 'storage-empty', 'No disks selected');
+  storage.append(make('h3', '', 'Storage'), storageList, noStorage);
+  root.append(heading, provider, usage, temperatures, storage);
+
+  return { root, name, state, provider, cpu, ram, cpuTemp, gpuTemp, storageList, noStorage, rows: new Map() };
+}
+
+function place(parent, element, index) {
+  const itemAtIndex = parent.children[index];
+  if (itemAtIndex !== element) parent.insertBefore(element, itemAtIndex || null);
+}
+
+function removeMissing(items, included) {
+  for (const [id, item] of items) {
+    if (!included.has(id)) {
+      item.root.remove();
+      items.delete(id);
+    }
+  }
+}
+
+function updateStorage(tile, rows, readingsAvailable) {
+  const included = new Set();
+  const scrollTop = tile.storageList.scrollTop;
+  for (const storage of rows) {
+    if (!storage || typeof storage.id !== 'string' || included.has(storage.id)) continue;
+    let meter = tile.rows.get(storage.id);
+    if (!meter) {
+      meter = makeMeter('', true);
+      tile.rows.set(storage.id, meter);
+    }
+    place(tile.storageList, meter.root, included.size);
+    included.add(storage.id);
+
+    const name = storage.name || storage.id;
+    const kind = typeof storage.kind === 'string' ? storage.kind.toLowerCase() : '';
+    setText(meter.title, kind === 'pool' && !/\bpool$/i.test(name) ? name + ' pool' : name);
+    meter.title.title = name;
+    const percent = readingsAvailable ? percentOrNull(storage.usedPercent) : null;
+    const capacity = readingsAvailable && percent === null ? numberOrNull(storage.capacityBytes) : null;
+    setMeter(meter, percent, capacity);
+    const issue = readingsAvailable && storage.issue === 'denied' ? 'Access denied'
+      : readingsAvailable && storage.issue === 'unavailable' ? 'Unavailable' : '';
+    setText(meter.issue, issue);
+    meter.issue.hidden = !issue;
+    meter.track.hidden = Boolean(issue);
+  }
+  removeMissing(tile.rows, included);
+  tile.noStorage.hidden = included.size > 0;
+  tile.storageList.hidden = included.size === 0;
+  if (included.size > 3) {
+    tile.storageList.tabIndex = 0;
+    tile.storageList.setAttribute('aria-label', 'Selected storage, scroll for more');
+  } else {
+    tile.storageList.removeAttribute('tabindex');
+    tile.storageList.removeAttribute('aria-label');
+  }
+  if (tile.storageList.scrollTop !== scrollTop) tile.storageList.scrollTop = scrollTop;
+}
+
+function formatAge(observedAt) {
+  if (!Number.isFinite(observedAt)) return '';
+  const seconds = Math.max(0, Math.round((Date.now() - observedAt) / 1000));
+  if (seconds < 60) return seconds + ' s';
+  if (seconds < 3600) return Math.round(seconds / 60) + ' min';
+  return Math.round(seconds / 3600) + ' h';
+}
+
+function updateTile(tile, machine) {
+  const state = Object.prototype.hasOwnProperty.call(stateNames, machine.state) ? machine.state : 'connecting';
+  const age = state === 'stale' ? formatAge(machine.observedAt) : '';
+  setText(tile.state, stateNames[state] + (age ? ' · ' + age : ''));
+  tile.state.className = 'state ' + state;
+  setText(tile.name, machine.name || 'Machine');
+  tile.name.title = tile.name.textContent;
+  const provider = providerNames[machine.provider] || machine.provider || '';
+  setText(tile.provider, provider);
+
+  const readingsAvailable = state === 'online' || state === 'stale';
+  setMeter(tile.cpu, readingsAvailable ? percentOrNull(machine.cpu) : null, null);
+  setMeter(tile.ram, readingsAvailable ? percentOrNull(machine.ram) : null, null);
+  const cpuTemp = readingsAvailable ? numberOrNull(machine.cpuTemp) : null;
+  const gpuTemp = readingsAvailable ? numberOrNull(machine.gpuTemp) : null;
+  setValue(tile.cpuTemp.value, cpuTemp === null ? null : Math.round(cpuTemp), '°C');
+  setValue(tile.gpuTemp.value, gpuTemp === null ? null : Math.round(gpuTemp), '°C');
+  updateStorage(tile, Array.isArray(machine.storage) ? machine.storage : [], readingsAvailable);
+}
+
+function updateSnapshot(snapshot) {
+  const machines = Array.isArray(snapshot.machines) ? snapshot.machines : [];
+  const setupCode = typeof snapshot.setupCode === 'string' && /^[0-9A-F]{12}$/.test(snapshot.setupCode) ? snapshot.setupCode : '';
+  setText(code, setupCode);
+  showCode.disabled = !setupCode;
+  if (!setupCode && setup.open) setup.close();
+
+  const included = new Set();
+  const scrollLeft = rail.scrollLeft;
+  const focused = document.activeElement;
+  let connected = 0;
+  for (const machine of machines) {
+    if (!machine || typeof machine.id !== 'string' || included.has(machine.id)) continue;
+    let tile = tiles.get(machine.id);
+    if (!tile) {
+      tile = makeTile();
+      tiles.set(machine.id, tile);
+    }
+    place(rail, tile.root, included.size);
+    included.add(machine.id);
+    if (machine.state === 'online') connected++;
+    updateTile(tile, machine);
+  }
+  removeMissing(tiles, included);
+  rail.hidden = included.size === 0;
+  empty.hidden = included.size > 0;
+  setText(summary, included.size ? connected + ' / ' + included.size + ' connected' : '');
+
+  if (!empty.hidden) {
+    setText(emptyTitle, snapshot.error ? 'Server Stats unavailable' : 'Add your first machine');
+    setText(emptyMessage, snapshot.error || 'Open Deckhand → Apps → Server Stats to set up your sources.');
+    setText(emptyCode, setupCode);
+    emptyCode.hidden = !setupCode;
+  }
+  if (rail.scrollLeft !== scrollLeft) rail.scrollLeft = scrollLeft;
+  if (document.activeElement !== focused && focused && rail.contains(focused)) focused.focus({ preventScroll: true });
+}
+
+showCode.addEventListener('click', () => {
+  if (code.textContent && !setup.open) setup.showModal();
+});
+setup.addEventListener('click', (event) => {
+  if (event.target === setup) setup.close();
+});
+
+let timer;
+let refreshing = false;
+let lastSnapshot;
+async function refresh() {
+  if (document.hidden || refreshing) return;
+  refreshing = true;
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 4500);
+  let interval = 5000;
+  try {
+    const response = await fetch('/serverstats/data.json', { cache: 'no-store', signal: controller.signal });
+    if (!response.ok) throw new Error('Server Stats data unavailable');
+    const snapshot = await response.json();
+    if (!snapshot || !Array.isArray(snapshot.machines)) throw new Error('Invalid Server Stats snapshot');
+    updateSnapshot(snapshot);
+    lastSnapshot = snapshot;
+  } catch (_) {
+    interval = 2000;
+    const previous = lastSnapshot ? lastSnapshot.machines : [];
+    updateSnapshot({
+      setupCode: lastSnapshot && lastSnapshot.setupCode,
+      error: 'Waiting for readings from the CoreBar.',
+      machines: previous.map((machine) => machine.state === 'online' ? Object.assign({}, machine, { state: 'stale' }) : machine),
+    });
+  } finally {
+    clearTimeout(deadline);
+    refreshing = false;
+    if (!document.hidden) timer = setTimeout(refresh, interval);
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(timer);
+  if (!document.hidden) refresh();
+});
+refresh();
+</script>
+</body>
+</html>
