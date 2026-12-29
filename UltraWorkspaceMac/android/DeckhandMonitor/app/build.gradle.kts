@@ -89,4 +89,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    sourceSets.named("kiosk") {
+        assets.directories.add("../../../site/assets/img/icons/licenses/kiosk")
+    }
 }
