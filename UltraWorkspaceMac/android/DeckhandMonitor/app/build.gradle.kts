@@ -94,3 +94,7 @@ android {
         assets.directories.add("../../../site/assets/img/icons/licenses/kiosk")
     }
 }
+
+dependencies {
+    add("kioskImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
+}

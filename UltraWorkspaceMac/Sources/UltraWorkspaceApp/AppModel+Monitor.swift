@@ -89,6 +89,7 @@ extension AppModel {
     nonisolated static let screensaverPage = "screensaver"
     /// The pages that are apps of their own (everything but the screensaver).
     static var barAppCardPages: [String] { barAppPages.map(\.page).filter { $0 != screensaverPage } }
+    static var screensaverAppPages: [String] { barAppCardPages.filter { $0 != "serverstats" && $0 != "kiosk" } }
     /// What the screensaver shows while nothing is chosen (the same three the app falls back to: they need no Mac).
     static let screensaverDefaultPages = ["weather", "sky", "verse"]
     static let screensaverIntervals = [30, 60, 120, 300, 600]

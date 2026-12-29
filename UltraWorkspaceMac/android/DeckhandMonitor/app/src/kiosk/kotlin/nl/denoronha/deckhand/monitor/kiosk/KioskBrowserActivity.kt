@@ -154,7 +154,6 @@ class KioskBrowserActivity : Activity() {
                 allowContentAccess = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 javaScriptCanOpenWindowsAutomatically = false
-                setSupportMultipleWindows(true)
                 useWideViewPort = true
                 loadWithOverviewMode = true
             }
