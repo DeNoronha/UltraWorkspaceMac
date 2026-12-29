@@ -123,34 +123,33 @@ struct KioskBrowserDevice: Hashable {
     }
 
     static let maximumRequestBytes = 48 * 1024
-    private static let command = "content call --uri content://nl.denoronha.deckhand.kiosk --method "
 
     func load() async throws -> KioskBrowserSnapshot {
-        try await call(Self.command + "list")
+        try await call("list")
     }
 
     func save(_ config: KioskBrowserConfiguration, revision: Int) async throws -> KioskBrowserSnapshot {
-        let request = try Self.saveCommand(config, revision: revision)
-        let saved = try await call(request)
+        let argument = try Self.saveArgument(config, revision: revision)
+        let saved = try await call("save", argument: argument)
         guard saved.config != nil, saved.revision > revision else { throw KioskBrowserError.unavailable }
         return saved
     }
 
-    static func saveCommand(_ config: KioskBrowserConfiguration, revision: Int) throws -> String {
+    private static func saveArgument(_ config: KioskBrowserConfiguration, revision: Int) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .withoutEscapingSlashes
         let data = try encoder.encode(Save(revision: revision, config: config))
         guard data.count <= maximumRequestBytes else { throw KioskBrowserError.settingsTooLarge }
-        return command + "save --arg " + data.base64EncodedString()
+        return data.base64EncodedData()
     }
 
-    private func call(_ command: String) async throws -> KioskBrowserSnapshot {
+    private func call(_ method: String, argument: Data? = nil) async throws -> KioskBrowserSnapshot {
         try Task.checkCancellation()
         guard let adb = AdbBridge.find() else { throw KioskBrowserError.missingDebugBridge }
         let bridge = AdbBridge(path: adb, ip: address)
         guard await bridge.connect() else { throw KioskBrowserError.cannotConnect }
         try Task.checkCancellation()
-        let response = await bridge.shell(command)
+        let response = await bridge.contentCall("nl.denoronha.deckhand.kiosk", method: method, base64Argument: argument)
         try Task.checkCancellation()
         return try Self.decodeResponse(response)
     }
