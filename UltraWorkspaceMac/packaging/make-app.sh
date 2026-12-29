@@ -27,6 +27,8 @@ for d in "$ROOT"/android/DeckhandMonitor/app/src/*/res/mipmap-xxxhdpi/ic_launche
   f=$(basename "$(dirname "$(dirname "$(dirname "$d")")")"); cp "$d" "$APP/Contents/Resources/bar-app-icons/$f.png"
 done
 cp "$ROOT/site/assets/img/icons/home-assistant.png" "$APP/Contents/Resources/bar-app-icons/vivocube.png"
+mkdir -p "$APP/Contents/Resources/licenses"
+cp "$ROOT/site/assets/img/icons/licenses/home-assistant/home-assistant-mdi.txt" "$APP/Contents/Resources/licenses/"
 
 # Signing: use a Developer ID Application identity when one is in the keychain
 # (override with DECKHAND_SIGN_IDENTITY="Developer ID Application: …" or

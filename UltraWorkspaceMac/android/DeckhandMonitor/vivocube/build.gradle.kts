@@ -14,10 +14,13 @@ android {
         versionName = "1.5"
     }
 
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    sourceSets.named("main") {
+        assets.directories.add("../../../site/assets/img/icons/licenses/home-assistant")
     }
 }
 
