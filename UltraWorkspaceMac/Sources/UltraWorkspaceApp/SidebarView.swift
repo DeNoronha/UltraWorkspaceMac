@@ -14,7 +14,7 @@ struct SidebarView: View {
             if model.selectedCoreBar != nil {
                 Section("Bar") {
                     row(.coreBarPage)
-                    row(.vivoCube, module: "VIVO_CUBE")
+                    if has("VIVO_CUBE") { row(.vivoCube, module: "VIVO_CUBE") }
                     if has("KNOB_KEY") || has("DOT_KEY") { row(.controls, module: has("KNOB_KEY") ? "KNOB_KEY" : "DOT_KEY") }
                     if has("SENSE_CUBE") { row(.senseCube, module: "SENSE_CUBE") }
                     row(.barSystem)

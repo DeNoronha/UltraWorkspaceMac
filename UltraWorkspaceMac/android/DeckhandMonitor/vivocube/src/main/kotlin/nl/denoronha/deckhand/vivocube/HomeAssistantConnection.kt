@@ -39,8 +39,6 @@ internal enum class HomeAssistantState {
     }
 }
 
-internal data class HomeAssistantEntity(val id: String, val name: String, val state: HomeAssistantState)
-
 internal class HomeAssistantConnection(
     baseUrl: String,
     token: String,
@@ -54,9 +52,6 @@ internal class HomeAssistantConnection(
         private const val COMMAND_CONFIRMATION_MS = 2_000L
         private const val SUBSCRIPTION_ID = 1
         private const val MAX_EVENT_CHARS = 1024 * 1024
-
-        fun discover(baseUrl: String, token: String, allowInsecureHttp: Boolean): List<HomeAssistantEntity> =
-            HomeAssistantHttp(baseUrl, token, allowInsecureHttp).use { it.discover() }
     }
 
     private val http = HomeAssistantHttp(baseUrl, token, allowInsecureHttp)
@@ -383,18 +378,6 @@ private class HomeAssistantHttp(baseUrl: String, token: String, allowInsecureHtt
             }
         }
         return ids.associateWith { found[it] ?: HomeAssistantState.UNAVAILABLE }
-    }
-
-    fun discover(): List<HomeAssistantEntity> = catalog { entities ->
-        buildList {
-            for (i in 0 until entities.length()) {
-                val entity = entities.optJSONObject(i) ?: continue
-                val id = entity.optString("entity_id")
-                if (!homeAssistantEntityId.matches(id)) continue
-                val name = entity.optJSONObject("attributes")?.optString("friendly_name").orEmpty().ifBlank { id }
-                add(HomeAssistantEntity(id, name, HomeAssistantState.from(entity.optString("state"))))
-            }
-        }.sortedWith(compareBy({ it.name.lowercase() }, { it.id }))
     }
 
     private fun <T> catalog(read: (JSONArray) -> T): T = parseJson {

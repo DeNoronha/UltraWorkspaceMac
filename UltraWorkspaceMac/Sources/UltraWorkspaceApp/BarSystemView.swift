@@ -29,21 +29,18 @@ struct BarSystemView: View {
             launcher
         }
         .formStyle(.grouped)
-        .navigationSubtitle("Software, home screen, pages and display")
+        .navigationSubtitle("Software, home screen, pages and screen of the bar")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(model.barSoftwareBusy != nil || model.barHomeBusy != nil)
-                    .help("Refresh bar software, home screen, launcher pages (⌘R)")
+                    .help("Read the versions, the home screen and the launcher's pages off the bar, and the latest release from GitHub (⌘R)")
             }
         }
         .onAppear {
             if model.adbStatus.checkedAt == nil { model.checkAdb() }
             if model.corebarPages.isEmpty { model.refreshPages() }   // as the CoreBar page does
-        }
-        .onChange(of: model.selectedSerial) { serial in
-            if serial != nil { model.checkAdb() }
         }
         .alert("Restart the bar's launcher?", isPresented: $confirmLauncher) {
             Button("Restart", role: .destructive) { Task { await model.restartBarLauncher(reason: "requested in Bar System") } }

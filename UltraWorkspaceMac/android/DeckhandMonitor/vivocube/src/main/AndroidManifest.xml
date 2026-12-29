@@ -8,7 +8,8 @@
     <application
         android:allowBackup="false"
         android:label="@string/app_name"
-        android:icon="@drawable/ic_home_assistant"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="true">
         <activity
@@ -30,23 +31,21 @@
             android:screenOrientation="landscape" />
 
         <provider
-            android:name=".HomeAssistantCubeProvisioning"
+            android:name=".HomeAssistantProvisioning"
             android:authorities="nl.denoronha.deckhand.vivocube.homeassistant"
             android:exported="true"
             android:permission="android.permission.DUMP" />
 
         <service
-            android:name=".VivoCubePluginService"
-            android:exported="true"
-            android:foregroundServiceType="specialUse"
-            android:permission="com.ultrabar.plugin.SERVER_REGISER_PERMISSION">
-            <meta-data android:name="ultrabar.plugin" android:value="nl.denoronha.deckhand.vivocube" />
+            android:name=".HomeAssistantService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps the physical VivoCube Home Assistant control responsive while Deckhand is closed." />
+                android:value="Keeps configured Home Assistant entity states up to date." />
         </service>
 
-        <receiver android:name=".VivoCubeStartupReceiver" android:exported="false">
+        <receiver android:name=".HomeAssistantStartupReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

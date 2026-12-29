@@ -94,8 +94,8 @@ struct AppsView: View {
     }
     private var entries: [Entry] {
         var out: [String: Entry] = [:]
-        for s in model.storeApps where s.package != AppModel.vivoCubeHelperPackage { out[s.package] = Entry(package: s.package, name: s.name, version: s.versionName, icon: s.iconURL, installed: nil, store: s) }
-        for a in model.barApps where !a.isScreensaver && !a.packageName.hasPrefix(BarPages.packagePrefix) && a.packageName != AppModel.vivoCubeHelperPackage {
+        for s in model.storeApps where s.package != AppModel.homeAssistantAppPackage { out[s.package] = Entry(package: s.package, name: s.name, version: s.versionName, icon: s.iconURL, installed: nil, store: s) }
+        for a in model.barApps where !a.isScreensaver && !a.packageName.hasPrefix(BarPages.packagePrefix) && a.packageName != AppModel.homeAssistantAppPackage {
             let s = out[a.packageName]?.store
             out[a.packageName] = Entry(package: a.packageName, name: s?.name ?? a.appName, version: a.versionName, icon: s?.iconURL ?? a.iconUrl.flatMap(URL.init), installed: a, store: s,
                                        off: model.turnedOffApps.contains(a.packageName))
@@ -162,9 +162,9 @@ struct AppsView: View {
                         if showsHomeAssistant {
                             let version = model.homeAssistantAppVersion
                             LibraryRow(title: "Home Assistant", caption: version, installed: version != nil,
-                                       busy: model.vivoCubeHelperBusy != nil, updateAvailable: model.homeAssistantAppNeedsUpdate) {
+                                       busy: model.homeAssistantAppBusy != nil, updateAvailable: model.homeAssistantAppNeedsUpdate) {
                                 AppIcon(url: Self.bundledIcon("vivocube"), title: "Home Assistant", fallback: "house", size: 22)
-                            }.tag(AppModel.vivoCubeHelperPackage)
+                            }.tag(AppModel.homeAssistantAppPackage)
                         }
                         if market.isEmpty, !showsHomeAssistant { Text(model.link.isConnected ? (model.storeApps.isEmpty ? "Press Refresh to load the catalogue." : "Nothing in the catalogue.") : "Connect to the bar to list them.").font(.callout).foregroundStyle(.secondary) }
                         ForEach(market) { e in
@@ -193,7 +193,7 @@ struct AppsView: View {
             Form {
                 LibraryErrorSection()
                 if let sel = model.selectedApp, let app = AppModel.barAppPages.first(where: { BarPages.package(for: $0.page) == sel }) { deckhandDetail(app) }
-                else if model.selectedApp == AppModel.vivoCubeHelperPackage { homeAssistantDetail }
+                else if model.selectedApp == AppModel.homeAssistantAppPackage { homeAssistantDetail }
                 else if let sel = model.selectedApp, let e = entries.first(where: { $0.package == sel }) { entryDetail(e) }
                 else { Section { Text("Choose an app on the left.").foregroundStyle(.secondary) } }
             }
@@ -350,18 +350,18 @@ struct AppsView: View {
 
     private var homeAssistantDetail: some View {
         let version = model.homeAssistantAppVersion
-        let update = model.homeAssistantAppNeedsUpdate ? AppModel.vivoCubeHelperVersion : nil
-        let busy = model.vivoCubeHelperBusy
+        let update = model.homeAssistantAppNeedsUpdate ? AppModel.homeAssistantBundledVersion : nil
+        let busy = model.homeAssistantAppBusy
         let bridgeReady = model.selectedCoreBar != nil && model.adbStatus.wifi == true && !model.adbStatus.unauthorized
-        let hasAPK = AppModel.bundledAPK(AppModel.vivoCubeHelperAPK) != nil
-        let package = AppModel.vivoCubeHelperPackage
+        let hasAPK = AppModel.bundledAPK(AppModel.homeAssistantAppAPK) != nil
+        let package = AppModel.homeAssistantAppPackage
         return Group {
             Section {
                 DetailTitle(title: "Home Assistant", version: version,
                             tag: update.map { ("Update \($0)", .update) } ?? (version != nil ? ("On the bar", .ok) : ("Not installed", .info))) {
                     AppIcon(url: Self.bundledIcon("vivocube"), title: "Home Assistant", fallback: "house", size: 52)
                 }
-                Text("Control your Home Assistant lights and switches from the CoreBar. The app also keeps your VivoCube card in sync when Deckhand is closed.")
+                Text("Control your Home Assistant lights and switches from the CoreBar.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 InstallControls(name: "Home Assistant", installed: version != nil, updateTo: update, busy: busy != nil,
                                 canInstall: bridgeReady && hasAPK, canRemove: bridgeReady,
@@ -374,26 +374,9 @@ struct AppsView: View {
                 if !bridgeReady {
                     Button("Debug Bridge Settings…") { SettingsWindow.open(.debugBridge) }
                 }
-                if let message = model.vivoCubeHelper.message { StatusLabel(message, .attention) }
+                if let message = model.homeAssistantApp.message { StatusLabel(message, .attention) }
             }
             HomeAssistantAppSettings()
-            if let runtime = model.vivoCubeHelper.runtime {
-                Section {
-                    DisclosureGroup("CoreBar status") {
-                        LabeledContent("Home Assistant", value: runtime.homeAssistantConfigured ? "Connection saved" : "Needs setup")
-                        LabeledContent("Launcher link", value: runtime.launcherConnected ? "Connected" : "Disconnected")
-                        if let configured = runtime.homeAssistantCubeConfigured {
-                            LabeledContent("VivoCube card", value: configured ? "Configured" : "Not configured")
-                        }
-                        if let reachable = runtime.configuredCubeReachable {
-                            LabeledContent("Configured VivoCube", value: reachable ? "Reachable" : "Unreachable")
-                        }
-                        if let listening = runtime.wiredTapListening {
-                            LabeledContent("Wired VivoCube taps", value: listening ? "Listening" : "Unavailable")
-                        }
-                    }
-                }
-            }
             if model.barApps.contains(where: { $0.packageName == package && $0.allowProfile }) {
                 cardSection(AppModel.appCardPrefix + package, known: true)
             }
@@ -401,10 +384,10 @@ struct AppsView: View {
         }
         .task(id: model.selectedSerial) {
             if model.adbStatus.checkedAt == nil { model.checkAdb() }
-            if bridgeReady { model.checkVivoCubeHelper() }
+            if bridgeReady { model.checkHomeAssistantApp() }
         }
         .onChange(of: bridgeReady) { ready in
-            if ready { model.checkVivoCubeHelper() }
+            if ready { model.checkHomeAssistantApp() }
         }
     }
 

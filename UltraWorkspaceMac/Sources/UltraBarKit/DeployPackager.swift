@@ -3,7 +3,7 @@ import Compression
 
 /// Builds the gzip-compressed tar ("tgz") a CoreBar module expects on
 /// `POST /upload`: one `com_res<widgetId>/default.bin` + `pressed.bin` per
-/// widget, plus a `config.json` describing the layers.
+/// layer, plus a `config.json` describing the layers.
 public enum DeployPackager {
     public struct Layer {
         public var layerId: Int
@@ -24,11 +24,8 @@ public enum DeployPackager {
             members.append(("com_res\(l.widgetId)/default.bin", l.defaultBin))
             members.append(("com_res\(l.widgetId)/pressed.bin", l.pressedBin))
         }
-        let widgetsByLayer = Dictionary(grouping: layers, by: \.layerId)
-        var seen = Set<Int>()
-        let layersJSON = layers.map(\.layerId).filter { seen.insert($0).inserted }.map { layerID in
-            let items = widgetsByLayer[layerID, default: []].map { "{\"id\":\($0.widgetId),\"type\":1}" }
-            return "{\"id\":\(layerID),\"items\":[\(items.joined(separator: ","))]}"
+        let layersJSON = layers.map {
+            "{\"id\":\($0.layerId),\"items\":[{\"id\":\($0.widgetId),\"type\":1}]}"
         }.joined(separator: ",")
         let config = "{\"defaultLayer\":\(defaultLayer),\"layers\":[\(layersJSON)]}"
         members.append(("config.json", Array(config.utf8)))

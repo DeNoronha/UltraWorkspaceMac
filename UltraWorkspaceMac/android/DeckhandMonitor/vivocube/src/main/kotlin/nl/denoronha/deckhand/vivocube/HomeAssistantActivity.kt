@@ -36,7 +36,6 @@ class HomeAssistantActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        hideSystemBars()
         web = WebView(this).apply {
             setBackgroundColor(Color.rgb(28, 32, 41))
             isVerticalScrollBarEnabled = false
@@ -63,6 +62,7 @@ class HomeAssistantActivity : Activity() {
             }
         }
         setContentView(web)
+        hideSystemBars()
         val html = assets.open("home-assistant.html").bufferedReader().use { it.readText() }
         web.loadDataWithBaseURL("https://home-assistant.deckhand.invalid/", html, "text/html", "UTF-8", null)
     }
@@ -70,7 +70,7 @@ class HomeAssistantActivity : Activity() {
     override fun onResume() {
         super.onResume()
         startService()
-        VivoCubePluginService.refreshDashboard()
+        HomeAssistantService.refreshDashboard()
         handler.post(update)
     }
 
@@ -94,10 +94,10 @@ class HomeAssistantActivity : Activity() {
 
     private inner class Controls {
         @JavascriptInterface
-        fun toggle(entityId: String, turnOn: Boolean) = VivoCubePluginService.toggleDashboard(entityId, turnOn)
+        fun toggle(entityId: String, turnOn: Boolean) = HomeAssistantService.toggleDashboard(entityId, turnOn)
 
         @JavascriptInterface
-        fun refresh(entityId: String) = VivoCubePluginService.refreshDashboard(entityId)
+        fun refresh(entityId: String) = HomeAssistantService.refreshDashboard(entityId)
 
         @JavascriptInterface
         fun reconnect() = runOnUiThread {
@@ -109,12 +109,12 @@ class HomeAssistantActivity : Activity() {
     }
 
     private fun startService() {
-        serviceFailed = runCatching { VivoCubePluginService.start(this) }.isFailure
+        serviceFailed = runCatching { HomeAssistantService.start(this) }.isFailure
     }
 
     private fun render() {
         if (!loaded) return
-        val snapshot = VivoCubePluginService.dashboard()
+        val snapshot = HomeAssistantService.dashboard()
         if (snapshot == lastSnapshot && serviceFailed == lastFailure) return
         lastSnapshot = snapshot
         lastFailure = serviceFailed

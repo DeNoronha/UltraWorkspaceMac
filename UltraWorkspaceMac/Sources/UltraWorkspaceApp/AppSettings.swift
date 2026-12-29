@@ -44,18 +44,10 @@ final class AppSettings: ObservableObject {
     @Published var vivoSwitchMode: SwitchMode = .timed { didSet { save() } }
     /// Image file for the "Picture" card (copied into Application Support).
     @Published var vivoPicturePath: String = "" { didSet { save() } }
-    @Published var homeAssistantCard = HomeAssistantCardConfiguration() { didSet { save() } }
+    @Published var homeAssistantConnection = HomeAssistantConnectionSettings() { didSet { save() } }
+    private var legacyHomeAssistantSettings: LegacyHomeAssistantSettings?
     @Published private(set) var homeAssistantEntities: [HomeAssistantEntitySelection] = []
     @Published private(set) var homeAssistantToken = ""
-
-    var homeAssistantCardReady: Bool {
-        guard homeAssistantEntities.contains(where: { $0.id == homeAssistantCard.entityID }),
-              (try? homeAssistantCard.connection(token: homeAssistantToken)) != nil else { return false }
-        return homeAssistantCard.iconMode != .custom || (
-            HomeAssistantCardAssets.hasImage(named: homeAssistantCard.onImage) &&
-            HomeAssistantCardAssets.hasImage(named: homeAssistantCard.offImage)
-        )
-    }
 
     func addHomeAssistantEntities(_ selections: [HomeAssistantEntitySelection]) {
         let entities = Self.uniqueHomeAssistantEntities(homeAssistantEntities + selections)
@@ -67,19 +59,12 @@ final class AppSettings: ObservableObject {
     func removeHomeAssistantEntity(id: String) {
         guard let index = homeAssistantEntities.firstIndex(where: { $0.id == id }) else { return }
         homeAssistantEntities.remove(at: index)
-        if homeAssistantCard.entityID == id {
-            var card = homeAssistantCard
-            card.entityID = ""
-            card.entityName = ""
-            homeAssistantCard = card
-        } else {
-            save()
-        }
+        save()
     }
 
     private static func uniqueHomeAssistantEntities(_ selections: [HomeAssistantEntitySelection]) -> [HomeAssistantEntitySelection] {
         var entities: [HomeAssistantEntitySelection] = []
-        for selection in selections where HomeAssistantCardConfiguration.supports(entityID: selection.id) {
+        for selection in selections where HomeAssistantEntitySelection.supports(id: selection.id) {
             let name = selection.name.trimmingCharacters(in: .whitespacesAndNewlines)
             let entity = HomeAssistantEntitySelection(id: selection.id, name: name == selection.id ? "" : name)
             if let index = entities.firstIndex(where: { $0.id == entity.id }) {
@@ -226,7 +211,8 @@ final class AppSettings: ObservableObject {
         var vivoLayerCount: Int? = nil
         var vivoSwitchMode: SwitchMode? = nil
         var vivoPicturePath: String? = nil
-        var homeAssistantCard: HomeAssistantCardConfiguration? = nil
+        var homeAssistantConnection: HomeAssistantConnectionSettings? = nil
+        var homeAssistantCard: LegacyHomeAssistantSettings? = nil
         var homeAssistantDashboardEntity: HomeAssistantEntitySelection? = nil
         var homeAssistantEntities: [HomeAssistantEntitySelection]? = nil
         // Retired cube cards (world clock / clock, 2026-11-03); kept so old settings.json still decodes.
@@ -351,16 +337,22 @@ final class AppSettings: ObservableObject {
             vivoLayerCount = p.vivoLayerCount ?? 1
             vivoSwitchMode = p.vivoSwitchMode ?? .timed
             vivoPicturePath = p.vivoPicturePath ?? ""
-            var card = p.homeAssistantCard ?? HomeAssistantCardConfiguration()
-            let dashboardEntity = p.homeAssistantDashboardEntity ?? HomeAssistantEntitySelection()
-            let legacyEntities = [HomeAssistantEntitySelection(id: card.entityID, name: card.entityName), dashboardEntity]
-            let entities = Self.uniqueHomeAssistantEntities(p.homeAssistantEntities ?? legacyEntities)
-            if !entities.contains(where: { $0.id == card.entityID }) {
-                card.entityID = ""
-                card.entityName = ""
+            if let legacy = p.homeAssistantCard {
+                homeAssistantConnection = p.homeAssistantConnection ?? HomeAssistantConnectionSettings(legacy: legacy)
+                var cardOnly = legacy
+                cardOnly.baseURL = nil
+                cardOnly.externalURL = nil
+                cardOnly.internalURL = nil
+                cardOnly.allowLocalHTTP = nil
+                legacyHomeAssistantSettings = cardOnly
+            } else if let connection = p.homeAssistantConnection {
+                homeAssistantConnection = connection
             }
-            homeAssistantCard = card
-            homeAssistantEntities = entities
+            let legacyEntities = [
+                HomeAssistantEntitySelection(id: p.homeAssistantCard?.entityID ?? "", name: p.homeAssistantCard?.entityName ?? ""),
+                p.homeAssistantDashboardEntity ?? HomeAssistantEntitySelection(),
+            ]
+            homeAssistantEntities = Self.uniqueHomeAssistantEntities(p.homeAssistantEntities ?? legacyEntities)
             dateStyle = p.dateStyle ?? .long
             dateShowWeekday = p.dateShowWeekday ?? true
             dateShowYear = p.dateShowYear ?? true
@@ -414,14 +406,15 @@ final class AppSettings: ObservableObject {
     }
 
     func save() {
-        let safeHomeAssistantCard = homeAssistantCard.sanitizedForPersistence
         let p = Persisted(locationMode: locationMode, manualCity: manualCity,
                           manualLat: manualLat, manualLon: manualLon,
                           units: units, clock24h: clock24h,
                           enabledThemes: nil, rotateSeconds: nil,
                           vivoThemes: vivoThemes, vivoSeconds: vivoSeconds,
                           coreCards: coreCards, deckhandPagePublished: deckhandPagePublished, accuWeatherKey: accuKeyInFile ? accuWeatherKey : nil, vivoRotationOn: vivoRotationOn, vivoLayerCount: vivoLayerCount,
-                          vivoSwitchMode: vivoSwitchMode, vivoPicturePath: vivoPicturePath, homeAssistantCard: safeHomeAssistantCard,
+                          vivoSwitchMode: vivoSwitchMode, vivoPicturePath: vivoPicturePath,
+                          homeAssistantConnection: homeAssistantConnection.sanitizedForPersistence,
+                          homeAssistantCard: legacyHomeAssistantSettings,
                           homeAssistantEntities: homeAssistantEntities,
                           dateStyle: dateStyle, dateShowWeekday: dateShowWeekday, dateShowYear: dateShowYear,
                           cryptoCoins: cryptoCoins, cryptoCurrency: cryptoCurrency, calendarIDs: calendarIDs,

@@ -15,7 +15,7 @@ extension AppModel {
             let system = await bridge.shell("pm list packages -s")
             var labels = Dictionary(uniqueKeysWithValues: Self.barAppPages.map { (BarPages.package(for: $0.page), $0.label) })
             labels[Self.homePackage] = "Deckhand Home"
-            labels[Self.vivoCubeHelperPackage] = "Home Assistant"
+            labels[Self.homeAssistantAppPackage] = "Home Assistant"
             for a in storeApps + storeScreensavers { labels[a.package] = a.name }
             let list = CoreBarSession.appsFromPackageManager(dump: dump, system: system, labels: labels)
             guard !list.isEmpty else { return nil }
@@ -64,7 +64,7 @@ extension AppModel {
     /// Installed marketplace apps and screensavers for which the catalogue has a higher versionCode.
     var marketUpdates: [(package: String, name: String)] {
         barApps.compactMap { app in
-            guard app.packageName != Self.vivoCubeHelperPackage else { return nil }
+            guard app.packageName != Self.homeAssistantAppPackage else { return nil }
             return marketUpdate(for: app.packageName).map { _ in (app.packageName, app.appName) }
         }
     }

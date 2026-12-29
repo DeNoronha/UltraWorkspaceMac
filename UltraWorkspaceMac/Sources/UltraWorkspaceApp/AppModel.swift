@@ -12,7 +12,7 @@ final class AppModel: ObservableObject {
     @Published var selectedSerial: String? {
         didSet {
             guard oldValue != selectedSerial else { return }
-            resetVivoCubeHelperStatus()
+            resetHomeAssistantAppStatus()
             startLink()
             barPages.repushConfig()
         }
@@ -85,9 +85,9 @@ final class AppModel: ObservableObject {
     /// Settings → Bar home screen (AppModel+Home).
     @Published var barHome = BarHomeStatus()
     @Published var barHomeBusy: String?
-    @Published var vivoCubeHelper = VivoCubeHelperStatus()
-    @Published var vivoCubeHelperBusy: String?
-    var vivoCubeHelperTask: Task<Void, Never>?
+    @Published var homeAssistantApp = HomeAssistantAppStatus()
+    @Published var homeAssistantAppBusy: String?
+    var homeAssistantAppTask: Task<Void, Never>?
     @Published var screensaver: CoreBarSession.ScreensaverConfig?
     // Persistent link ("Mac agent") that answers the CoreBar's push queries. Wording lives in `ConnectionText`.
     @Published var link: CoreBarLink.State = .stopped
@@ -107,7 +107,6 @@ final class AppModel: ObservableObject {
     let agentNetworkStats = NetworkStats()
     /// Layers in the last VivoCube package (for DotKey / card "next" stepping).
     var lastPublishedVivoLayers = 1
-    var lastPublishedHomeAssistantLayer: Int?
     var audiobooksTileTask: Task<Void, Never>?
     var lastAudiobooksTile: AudiobooksTile?
     var coverRefreshTask: Task<Void, Never>?
@@ -121,7 +120,6 @@ final class AppModel: ObservableObject {
     /// Names + rendered previews of the layers in the last VivoCube package.
     @Published var vivoLayerNames: [String] = []
     @Published var vivoLayerImages: [Int: NSImage] = [:]
-    @Published var vivoHomeAssistantWidgetImages: [Int: NSImage] = [:]
     // Device-reported state (the "twin"), refreshed by `refreshDeviceState()`.
     @Published var vivoLayerShowing: Int?
     @Published var vivoWidgetShowing: Int?

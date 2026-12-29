@@ -41,7 +41,7 @@ class HomeAssistantSetupActivity : Activity() {
         content.addView(caption)
         setContentView(content)
         thread(name = "Home Assistant verification") {
-            val result = runCatching { HomeAssistantCubeProvisioning.setupCode(applicationContext) }
+            val result = runCatching { HomeAssistantProvisioning.setupCode(applicationContext) }
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
                     code.text = result.getOrDefault("Verification code unavailable")

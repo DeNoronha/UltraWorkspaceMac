@@ -395,9 +395,7 @@ do {
 // tgz = gzip + ustar, inflates back to a valid tar
 do {
     let layer = DeployPackager.Layer(layerId: 1, widgetId: 101, defaultBin: [1, 2, 3], pressedBin: [4, 5, 6])
-    let off = DeployPackager.Layer(layerId: 2, widgetId: 202, defaultBin: [7], pressedBin: [8])
-    let on = DeployPackager.Layer(layerId: 2, widgetId: 302, defaultBin: [9], pressedBin: [10])
-    let tgz = DeployPackager.buildTgz(layers: [layer, off, on], defaultLayer: 1)
+    let tgz = DeployPackager.buildTgz(layers: [layer], defaultLayer: 1)
     check(tgz[0] == 0x1f && tgz[1] == 0x8b && tgz[2] == 0x08, "gzip magic + deflate method")
 
     let body = tgz.subdata(in: 10..<(tgz.count - 8))
@@ -415,13 +413,6 @@ do {
     check(magic == "ustar", "ustar magic at offset 257")
     let name = String(bytes: tar[0..<15], encoding: .ascii)
     check(name == "com_res101/defa", "first member name")
-
-    let configOffset = 6 * 1024
-    let configName = String(bytes: tar[configOffset..<(configOffset + 11)], encoding: .ascii)
-    let config = String(decoding: tar[(configOffset + 512)...].prefix { $0 != 0 }, as: UTF8.self)
-    check(configName == "config.json", "cube archive includes all six widget assets")
-    check(config == #"{"defaultLayer":1,"layers":[{"id":1,"items":[{"id":101,"type":1}]},{"id":2,"items":[{"id":202,"type":1},{"id":302,"type":1}]}]}"#,
-          "widget variants share one layer and keep their order")
 
     // verify stored CRC32 matches the inflated->? no; verify gzip ISIZE trailer
     let isize = UInt32(tgz[tgz.count-4]) | UInt32(tgz[tgz.count-3]) << 8 | UInt32(tgz[tgz.count-2]) << 16 | UInt32(tgz[tgz.count-1]) << 24

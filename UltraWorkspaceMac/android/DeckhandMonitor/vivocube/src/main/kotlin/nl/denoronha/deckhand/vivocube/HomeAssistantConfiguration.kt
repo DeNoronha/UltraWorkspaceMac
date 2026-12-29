@@ -4,8 +4,7 @@ import org.json.JSONObject
 
 internal data class HomeAssistantConfiguration(
     val credentials: HomeAssistantCredentials? = null,
-    val cube: JSONObject? = null,
-    val dashboard: List<HomeAssistantTarget>? = null,
+    val dashboard: List<HomeAssistantTarget> = emptyList(),
 )
 
 internal data class HomeAssistantCredentials(

@@ -36,15 +36,12 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-class HomeAssistantCubeProvisioning : ContentProvider() {
+class HomeAssistantProvisioning : ContentProvider() {
     companion object {
-        internal fun load(context: Context): HomeAssistantConfiguration = HomeAssistantCubeStore.load(context)
-
-        internal fun target(json: JSONObject): HomeAssistantTarget =
-            HomeAssistantCubeStore.run { json.entity() }
+        internal fun load(context: Context): HomeAssistantConfiguration = HomeAssistantStore.load(context)
 
         internal fun setupCode(context: Context): String = MessageDigest.getInstance("SHA-256")
-            .digest(decode(HomeAssistantCubeStore.publicKey(context)))
+            .digest(decode(HomeAssistantStore.publicKey(context)))
             .take(6).joinToString("") { "%02X".format(it.toInt() and 0xff) }
     }
 
@@ -56,26 +53,16 @@ class HomeAssistantCubeProvisioning : ContentProvider() {
         val callingIdentity = Binder.clearCallingIdentity()
         val body = try {
             when (method) {
-                "deviceKey" -> HomeAssistantCubeStore.deviceKey(app).put("ok", true)
+                "deviceKey" -> HomeAssistantStore.deviceKey(app).put("ok", true)
                 "start" -> {
-                    VivoCubePluginService.start(app)
+                    HomeAssistantService.start(app)
                     JSONObject().put("ok", true)
                 }
-                "status" -> {
-                    val status = VivoCubePluginService.status()
-                    val settings = load(app)
-                    val cubeConfigured = settings.cube != null
-                    JSONObject().put("ok", true)
-                        .put("launcherConnected", status.launcherConnected)
-                        .put("vivoCubeDetected", status.vivoCubeDetected ?: JSONObject.NULL)
-                        .put("configuredCubeReachable", status.configuredCubeReachable.takeIf { cubeConfigured } ?: JSONObject.NULL)
-                        .put("wiredTapListening", status.wiredTapListening.takeIf { cubeConfigured } ?: JSONObject.NULL)
-                        .put("homeAssistantConfigured", settings.credentials != null)
-                        .put("homeAssistantCubeConfigured", cubeConfigured)
-                }
-                "save", "saveConnection", "clearConnection" -> {
-                    HomeAssistantCubeStore.save(app, arg, method)
-                    VivoCubePluginService.start(app, reload = true)
+                "status" -> JSONObject().put("ok", true)
+                    .put("homeAssistantConfigured", load(app).credentials != null)
+                "saveConnection" -> {
+                    HomeAssistantStore.saveConnection(app, arg)
+                    HomeAssistantService.start(app, reload = true)
                     JSONObject().put("ok", true)
                 }
                 else -> errorReply("Unknown Home Assistant setup command.")
@@ -83,7 +70,7 @@ class HomeAssistantCubeProvisioning : ContentProvider() {
         } catch (_: StaleHomeAssistantSetup) {
             errorReply("The settings changed on this CoreBar. Reload the setup information and try again.")
         } catch (_: IllegalArgumentException) {
-            errorReply("Check the Home Assistant and VivoCube settings.")
+            errorReply("Check the Home Assistant settings.")
         } catch (_: Exception) {
             errorReply("The CoreBar could not apply the Home Assistant settings.")
         } finally {
@@ -107,7 +94,7 @@ private fun decode(value: String): ByteArray = Base64.decode(value, Base64.DEFAU
 
 private class StaleHomeAssistantSetup : Exception()
 
-private object HomeAssistantCubeStore {
+private object HomeAssistantStore {
     private const val STORAGE_KEY = "home-assistant-cube-storage-v1"
     private const val CIPHER = "AES/GCM/NoPadding"
     private const val NONCE_BYTES = 12
@@ -115,7 +102,6 @@ private object HomeAssistantCubeStore {
     private const val MAX_ARGUMENT = 32_768
     private const val MAX_CONFIG = 16_384
     private val random = SecureRandom()
-    private val certPin = Regex("[0-9a-fA-F]{64}")
 
     @Synchronized
     fun deviceKey(context: Context): JSONObject = JSONObject()
@@ -130,47 +116,26 @@ private object HomeAssistantCubeStore {
         val saved = read(context, "configuration")
         val cube = saved?.optJSONObject("settings")
         val credentials = (saved?.optJSONObject("connection") ?: cube)?.let(::readCredentials)
-        return HomeAssistantConfiguration(credentials, cube, saved?.dashboardTargets())
+        return HomeAssistantConfiguration(credentials,
+            dashboardTargets(saved?.dashboardTargets(), cube?.entity()))
     }
 
     @Synchronized
-    fun save(context: Context, arg: String?, method: String) {
+    fun saveConnection(context: Context, arg: String?) {
         val payload = open(identity(context), arg)
         val saved = configuration(context)
         if (payload.getString("revision") != saved.getString("revision")) {
             throw StaleHomeAssistantSetup()
         }
 
-        val updated = JSONObject().put("revision", newRevision())
-        if (method == "clearConnection") {
-            write(context, "configuration", updated)
-            return
-        }
-
-        val connectionOnly = method == "saveConnection"
-        val existingCube = saved.optJSONObject("settings")
-        val existingConnection = saved.optJSONObject("connection") ?: existingCube
-        val hasCredentials = payload.has("baseURL") || payload.has("internalURL") || payload.has("externalURL")
-        val credentials = if (connectionOnly || hasCredentials) payload else existingConnection
-        if (credentials != null) updated.put("connection", readCredentials(credentials).toJSON())
-
-        if (connectionOnly) {
-            if (existingCube != null) updated.put("settings", cleanCube(existingCube))
-        } else {
-            val enabled = payload.get("enabled")
-            require(enabled is Boolean)
-            if (enabled) {
-                require(credentials != null)
-                updated.put("settings", cleanCube(payload))
-            }
-        }
-
         val targets = when {
-            connectionOnly && payload.has("entities") -> payload.getJSONArray("entities").targets()
-            connectionOnly && payload.has("entityID") -> if (payload.isNull("entityID")) null else listOf(payload.entity())
-            else -> saved.dashboardTargets()
+            payload.has("entities") -> payload.getJSONArray("entities").targets()
+            payload.has("entityID") -> if (payload.isNull("entityID")) emptyList() else listOf(payload.entity())
+            else -> saved.dashboardTargets().orEmpty()
         }
-        if (targets != null) updated.put("entities", JSONArray(targets.map { it.toJSON() }))
+        val updated = JSONObject().put("revision", newRevision())
+            .put("connection", readCredentials(payload).toJSON())
+            .put("entities", JSONArray(targets.map { it.toJSON() }))
 
         write(context, "configuration", updated)
     }
@@ -197,33 +162,7 @@ private object HomeAssistantCubeStore {
         )
     }
 
-    private fun cleanCube(raw: JSONObject): JSONObject {
-        val port = raw.get("coreBarPort")
-        require(port is Int && port in 1..65535)
-        val coreBarToken = raw.string("coreBarToken", 1024)
-        val pin = raw.string("coreBarCertPin", 64)
-        require(certPin.matches(pin))
-        val serial = raw.string("serial", 128)
-        val layer = raw.get("layer")
-        require(layer is Int && layer in 1..6)
-
-        val cleaned = raw.entity().toJSON().put("enabled", true).put("coreBarPort", port)
-            .put("coreBarToken", coreBarToken).put("coreBarCertPin", pin.lowercase())
-            .put("serial", serial).put("layer", layer)
-        if (raw.has("widgets")) {
-            val widgets = HomeAssistantCubeWidgets.from(raw.getJSONObject("widgets"))
-            require(widgets.all.size == 3 && widgets.all.all { it in 1..255 })
-            cleaned.put("widgets", widgets.toJSON())
-        }
-        if (raw.has("wiredNode")) {
-            val node = raw.get("wiredNode")
-            require(raw.has("widgets") && node is Int && node in 1..1022)
-            cleaned.put("wiredNode", node)
-        }
-        return cleaned
-    }
-
-    internal fun JSONObject.entity(): HomeAssistantTarget {
+    private fun JSONObject.entity(): HomeAssistantTarget {
         val id = string("entityID", 255)
         require(homeAssistantEntityId.matches(id))
         val name = if (isNull("entityName")) null else string("entityName", 255).trim().ifEmpty { null }
