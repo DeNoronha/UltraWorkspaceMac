@@ -20,7 +20,7 @@ struct ServerStatsSettings: View {
     var body: some View {
         Section {
             if let key = unverifiedKey {
-                Text("Open Server Stats on the CoreBar and enter the setup code shown there.")
+                Text("Open Server Stats on the CoreBar and enter the setup code. If machine tiles are visible, tap CoreBar setup on the first tile.")
                     .font(.callout).foregroundStyle(.secondary)
                 TextField("CoreBar setup code", text: $verificationCode)
                     .monospaced()

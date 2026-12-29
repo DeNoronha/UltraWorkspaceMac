@@ -21,10 +21,10 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; overflow: hidden; background: var(--bar-background); }
-h1, h2, p, dl, dd { margin: 0; }
+h2, p, dl, dd { margin: 0; }
 .corebar {
-  --bar-inset: 24px;
-  --tile-gap: 14px;
+  --bar-inset: 20px;
+  --tile-gap: 12px;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -36,31 +36,11 @@ h1, h2, p, dl, dd { margin: 0; }
   font-family: -apple-system, Roboto, Helvetica, Arial, sans-serif;
   line-height: 1.2;
 }
-.bar-header {
-  height: 40px;
-  flex: none;
-  margin-left: var(--bar-inset);
-  margin-right: var(--bar-inset);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-h1 { font-size: 14px; font-weight: 600; }
-.summary {
-  color: var(--bar-muted);
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  margin-left: 12px;
-}
 .rail {
   flex: 1;
   min-height: 0;
   display: flex;
-  margin-left: var(--bar-inset);
-  margin-right: var(--bar-inset);
-  padding-bottom: 4px;
+  margin: 12px var(--bar-inset) 0;
   overflow-x: auto;
   overflow-y: hidden;
   scroll-snap-type: x proximity;
@@ -76,7 +56,8 @@ h1 { font-size: 14px; font-weight: 600; }
 .tile {
   display: flex;
   flex-direction: column;
-  flex: 0 0 calc((100% - 4 * var(--tile-gap)) / 5);
+  flex: 0 0 calc((100% - 3 * var(--tile-gap)) / 4);
+  height: 256px;
   min-width: 240px;
   padding: 16px;
   border-radius: 14px;
@@ -160,20 +141,21 @@ h1 { font-size: 14px; font-weight: 600; }
 .storage-empty { color: var(--bar-muted); font-size: 13px; }
 
 [hidden] { display: none !important; }
-.title-button {
-  padding: 0;
-  border: 0;
+.setup-button {
+  align-self: flex-start;
+  flex: none;
+  margin-top: 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--bar-border);
+  border-radius: 6px;
   background: none;
-  color: inherit;
+  color: var(--bar-muted);
   font: inherit;
-  font-weight: inherit;
-  letter-spacing: inherit;
-  text-align: left;
+  font-size: 12px;
   cursor: pointer;
 }
-.title-button:disabled { cursor: default; }
-.title-button:focus-visible, .dialog-close:focus-visible { outline: 1px solid var(--bar-blue); outline-offset: 4px; }
-.empty { margin: 28px var(--bar-inset); color: var(--bar-muted); font-size: 14px; }
+.setup-button:focus-visible, .dialog-close:focus-visible { outline: 1px solid var(--bar-blue); outline-offset: 4px; }
+.empty { margin: auto 40px; color: var(--bar-muted); font-size: 14px; }
 .empty h2, dialog h2 { color: var(--bar-foreground); font-size: 17px; font-weight: 700; margin-bottom: 8px; }
 .code { display: block; margin-top: 12px; color: var(--bar-blue); font: inherit; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
 dialog {
@@ -199,11 +181,8 @@ dialog form { text-align: right; margin-top: 12px; }
 </head>
 <body>
 <main class="corebar" aria-label="Server Stats on CoreBar">
-  <header class="bar-header">
-    <h1><button type="button" class="title-button" aria-label="Server Stats, show device setup code" aria-haspopup="dialog" id="show-code" disabled>Server Stats</button></h1>
-    <p class="summary" id="connected"></p>
-  </header>
   <section class="rail" id="machines" aria-label="Machine tiles, scroll horizontally" tabindex="0" hidden></section>
+  <button type="button" class="setup-button" aria-haspopup="dialog" id="show-code" hidden>CoreBar setup</button>
   <section class="empty" id="empty" aria-live="polite">
     <h2 id="empty-title">Connecting…</h2>
     <p id="empty-message"></p>
@@ -220,7 +199,6 @@ dialog form { text-align: right; margin-top: 12px; }
 'use strict';
 
 const rail = document.getElementById('machines');
-const summary = document.getElementById('connected');
 const empty = document.getElementById('empty');
 const emptyTitle = document.getElementById('empty-title');
 const emptyMessage = document.getElementById('empty-message');
@@ -433,13 +411,11 @@ function updateSnapshot(snapshot) {
   const machines = Array.isArray(snapshot.machines) ? snapshot.machines : [];
   const setupCode = typeof snapshot.setupCode === 'string' && /^[0-9A-F]{12}$/.test(snapshot.setupCode) ? snapshot.setupCode : '';
   setText(code, setupCode);
-  showCode.disabled = !setupCode;
   if (!setupCode && setup.open) setup.close();
 
   const included = new Set();
   const scrollLeft = rail.scrollLeft;
   const focused = document.activeElement;
-  let connected = 0;
   for (const machine of machines) {
     if (!machine || typeof machine.id !== 'string' || included.has(machine.id)) continue;
     let tile = tiles.get(machine.id);
@@ -449,13 +425,14 @@ function updateSnapshot(snapshot) {
     }
     place(rail, tile.root, included.size);
     included.add(machine.id);
-    if (machine.state === 'online') connected++;
     updateTile(tile, machine);
   }
   removeMissing(tiles, included);
-  rail.hidden = included.size === 0;
-  empty.hidden = included.size > 0;
-  setText(summary, included.size ? connected + ' / ' + included.size + ' connected' : '');
+  const firstTile = rail.firstElementChild;
+  rail.hidden = !firstTile;
+  empty.hidden = Boolean(firstTile);
+  showCode.hidden = !firstTile || !setupCode;
+  if (firstTile && showCode.parentElement !== firstTile) firstTile.append(showCode);
 
   if (!empty.hidden) {
     setText(emptyTitle, snapshot.error ? 'Server Stats unavailable' : 'Add your first machine');
