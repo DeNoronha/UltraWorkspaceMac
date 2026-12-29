@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1424,height=280,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Home Assistant</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bar-background: #1c2029;
+  --bar-foreground: #fff;
+  --bar-muted: #8b94a6;
+  --bar-panel: rgba(255, 255, 255, 0.06);
+  --bar-border: rgba(255, 255, 255, 0.08);
+  --bar-amber: #f5b400;
+  --bar-blue: #0ea5e9;
+  --bar-online: #2dd4bf;
+  --bar-scrollbar: #575e6c;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow: hidden; background: var(--bar-background); }
+h2, p { margin: 0; }
+[hidden] { display: none !important; }
+.corebar {
+  --bar-inset: 20px;
+  --tile-gap: 12px;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1424px;
+  height: 280px;
+  overflow: hidden;
+  color: var(--bar-foreground);
+  font-family: -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.2;
+}
+.rail {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  margin: 12px var(--bar-inset) 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+}
+.rail::-webkit-scrollbar { height: 8px; }
+.rail::-webkit-scrollbar-track { background: var(--bar-background); }
+.rail::-webkit-scrollbar-thumb {
+  background: var(--bar-scrollbar);
+  border: 2px solid var(--bar-background);
+  border-radius: 6px;
+}
+.rail:focus-visible, button:focus-visible { outline: 1px solid var(--bar-blue); outline-offset: -2px; }
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 0 0 calc((100% - 3 * var(--tile-gap)) / 4);
+  height: 256px;
+  min-width: 240px;
+  padding: 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--bar-panel);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  appearance: none;
+  cursor: pointer;
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  scroll-snap-align: start;
+}
+.tile:active:not([aria-disabled="true"]) { background: rgba(255, 255, 255, 0.13); }
+.tile[aria-disabled="true"] { cursor: default; }
+.tile + .tile { margin-left: var(--tile-gap); }
+.tile-header { display: flex; justify-content: space-between; align-items: center; }
+.tile-name {
+  min-width: 0;
+  font-size: 18px;
+  line-height: 1.15;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kind { font-size: 12px; color: var(--bar-muted); margin-top: 2px; }
+.state {
+  color: var(--bar-muted);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  white-space: nowrap;
+}
+.state::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 5px;
+}
+.state.on { color: var(--bar-online); }
+.state.unavailable, .issue { color: var(--bar-amber); }
+.entity-icon {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 0;
+  color: var(--bar-muted);
+}
+.entity-icon svg { width: 66px; height: 66px; fill: currentColor; }
+.tile.light.on .entity-icon { color: var(--bar-amber); }
+.tile.switch.on .entity-icon { color: var(--bar-blue); }
+.empty button {
+  min-height: 42px;
+  padding: 6px 12px;
+  border: 1px solid var(--bar-border);
+  border-radius: 8px;
+  background: var(--bar-panel);
+  color: var(--bar-foreground);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.empty button:active { background: rgba(255, 255, 255, 0.13); }
+.feedback {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
+  color: var(--bar-muted);
+  font-size: 12px;
+  text-align: center;
+}
+.feedback.issue { color: var(--bar-amber); }
+.empty { margin: auto 40px; color: var(--bar-muted); font-size: 14px; }
+.empty h2 { color: var(--bar-foreground); font-size: 17px; margin-bottom: 8px; }
+.empty button { margin-top: 12px; }
+</style>
+</head>
+<body>
+<main class="corebar" aria-label="Home Assistant on CoreBar">
+  <section class="rail" id="entities" aria-label="Lights and switches, scroll horizontally" tabindex="0" hidden></section>
+  <section class="empty" id="empty" aria-live="polite">
+    <h2 id="empty-title">Connecting…</h2>
+    <p id="empty-message"></p>
+    <button id="reconnect" type="button" hidden>Try again</button>
+  </section>
+</main>
+<script>
+'use strict';
+
+const rail = document.getElementById('entities');
+const empty = document.getElementById('empty');
+const emptyTitle = document.getElementById('empty-title');
+const emptyMessage = document.getElementById('empty-message');
+const reconnect = document.getElementById('reconnect');
+const tiles = new Map();
+const states = { on: 'On', off: 'Off', unavailable: 'Unavailable', connecting: 'Connecting' };
+// Material Design Icons v7.4.47. See the bundled icon license.
+const icons = {
+  "light": {
+    "on": "M12,2A7,7 0 0,0 5,9C5,11.38 6.19,13.47 8,14.74V17A1,1 0 0,0 9,18H15A1,1 0 0,0 16,17V14.74C17.81,13.47 19,11.38 19,9A7,7 0 0,0 12,2M9,21A1,1 0 0,0 10,22H14A1,1 0 0,0 15,21V20H9V21Z",
+    "off": "M12,2C9.76,2 7.78,3.05 6.5,4.68L16.31,14.5C17.94,13.21 19,11.24 19,9A7,7 0 0,0 12,2M3.28,4L2,5.27L5.04,8.3C5,8.53 5,8.76 5,9C5,11.38 6.19,13.47 8,14.74V17A1,1 0 0,0 9,18H14.73L18.73,22L20,20.72L3.28,4M9,20V21A1,1 0 0,0 10,22H14A1,1 0 0,0 15,21V20H9Z"
+  },
+  "switch": {
+    "on": "M18.4 1.6C18 1.2 17.5 1 17 1H7C6.5 1 6 1.2 5.6 1.6C5.2 2 5 2.5 5 3V21C5 21.5 5.2 22 5.6 22.4C6 22.8 6.5 23 7 23H17C17.5 23 18 22.8 18.4 22.4C18.8 22 19 21.5 19 21V3C19 2.5 18.8 2 18.4 1.6M16 7C16 7.6 15.6 8 15 8H9C8.4 8 8 7.6 8 7V5C8 4.4 8.4 4 9 4H15C15.6 4 16 4.4 16 5V7Z",
+    "off": "M5.6 1.6C6 1.2 6.5 1 7 1H17C17.5 1 18 1.2 18.4 1.6C18.8 2 19 2.5 19 3V21C19 21.5 18.8 22 18.4 22.4C18 22.8 17.5 23 17 23H7C6.5 23 6 22.8 5.6 22.4C5.2 22 5 21.5 5 21V3C5 2.5 5.2 2 5.6 1.6M8 3C7.4 3 7 3.4 7 4V20C7 20.6 7.4 21 8 21H16C16.6 21 17 20.6 17 20V4C17 3.4 16.6 3 16 3H8M8 17C8 16.4 8.4 16 9 16H15C15.6 16 16 16.4 16 17V19C16 19.6 15.6 20 15 20H9C8.4 20 8 19.6 8 19V17Z"
+  }
+};
+const svgNamespace = 'http://www.w3.org/2000/svg';
+
+function make(tag, className) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  return element;
+}
+
+function setText(node, value) {
+  if (node.textContent !== value) node.textContent = value;
+}
+
+function makeTile(id) {
+  const root = make('button', 'tile');
+  root.type = 'button';
+  const heading = make('span', 'tile-header');
+  const name = make('span', 'tile-name');
+  const state = make('span', 'state');
+  state.setAttribute('aria-live', 'polite');
+  heading.append(name, state);
+
+  const kind = make('span', 'kind');
+  const icon = make('span', 'entity-icon');
+  const svg = document.createElementNS(svgNamespace, 'svg');
+  const path = document.createElementNS(svgNamespace, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.append(path);
+  icon.append(svg);
+
+  const feedback = make('span', 'feedback');
+  feedback.setAttribute('role', 'status');
+  feedback.hidden = true;
+  root.append(heading, kind, icon, feedback);
+
+  const tile = { root, name, state, kind, path, feedback, value: 'connecting' };
+  root.addEventListener('click', () => {
+    if (root.getAttribute('aria-disabled') === 'true') return;
+    if (tile.value === 'unavailable') HomeAssistant.refresh(id);
+    else if (tile.value === 'on' || tile.value === 'off') HomeAssistant.toggle(id, tile.value === 'off');
+  });
+  return tile;
+}
+
+function updateTile(tile, entity) {
+  const state = Object.prototype.hasOwnProperty.call(states, entity.state) ? entity.state : 'connecting';
+  const kind = entity.id.startsWith('light.') ? 'light' : 'switch';
+  tile.value = state;
+  tile.root.className = 'tile ' + kind + ' ' + state;
+  setText(tile.name, entity.name);
+  tile.name.title = entity.name;
+  setText(tile.kind, kind === 'light' ? 'Light' : 'Switch');
+  setText(tile.state, states[state]);
+  tile.state.className = 'state ' + state;
+  tile.path.setAttribute('d', icons[kind][state === 'on' ? 'on' : 'off']);
+  const feedback = entity.toggling ? 'Updating…' : entity.toggleFailed ? 'Couldn’t update' : '';
+  setText(tile.feedback, feedback);
+  tile.feedback.hidden = !feedback;
+  tile.feedback.classList.toggle('issue', !entity.toggling && entity.toggleFailed);
+  tile.root.setAttribute('aria-label', state === 'unavailable' ? 'Retry ' + entity.name : entity.name);
+  tile.root.setAttribute('aria-disabled', String(entity.toggling || state === 'connecting'));
+  if (state === 'on' || state === 'off') tile.root.setAttribute('aria-pressed', String(state === 'on'));
+  else tile.root.removeAttribute('aria-pressed');
+}
+
+function renderDashboard(snapshot) {
+  const included = new Set();
+  for (const entity of snapshot.tiles) {
+    let tile = tiles.get(entity.id);
+    if (!tile) {
+      tile = makeTile(entity.id);
+      tiles.set(entity.id, tile);
+    }
+    if (rail.children[included.size] !== tile.root) rail.insertBefore(tile.root, rail.children[included.size] || null);
+    included.add(entity.id);
+    updateTile(tile, entity);
+  }
+  for (const [id, tile] of tiles) {
+    if (included.has(id)) continue;
+    tile.root.remove();
+    tiles.delete(id);
+  }
+  rail.hidden = !included.size;
+  empty.hidden = Boolean(included.size);
+  if (included.size) return;
+
+  const title = snapshot.loading ? 'Connecting…' : snapshot.failed ? 'Home Assistant unavailable'
+    : snapshot.configured ? 'Add lights and switches' : 'Connect Home Assistant';
+  const message = snapshot.loading ? '' : snapshot.failed ? 'The Home Assistant service could not start.'
+    : snapshot.configured ? 'Add entities in Deckhand → Apps → Home Assistant, then save to the CoreBar.'
+    : 'Set up your Home Assistant connection in Deckhand → Apps → Home Assistant.';
+  setText(emptyTitle, title);
+  setText(emptyMessage, message);
+  reconnect.hidden = !snapshot.failed;
+}
+
+reconnect.addEventListener('click', () => HomeAssistant.reconnect());
+</script>
+</body>
+</html>

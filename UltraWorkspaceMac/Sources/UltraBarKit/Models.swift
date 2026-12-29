@@ -72,15 +72,17 @@ public struct AttachedModule: Identifiable, Hashable, Sendable {
     public var online: Bool
     public var serial: String         // serialNo for module control (from attr, else id)
     public var upSeconds: Int64?
+    public var wiredNode: Int?
     public var id: String { deviceId }
 
-    public init(deviceId: String, name: String, type: String, online: Bool, serial: String, upSeconds: Int64? = nil) {
+    public init(deviceId: String, name: String, type: String, online: Bool, serial: String, upSeconds: Int64? = nil, wiredNode: Int? = nil) {
         self.deviceId = deviceId
         self.name = name
         self.type = type
         self.online = online
         self.serial = serial
         self.upSeconds = upSeconds
+        self.wiredNode = wiredNode
     }
 
     public var isVivoCube: Bool { type == "VIVO_CUBE" }

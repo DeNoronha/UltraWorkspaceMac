@@ -9,7 +9,14 @@ final class AppModel: ObservableObject {
     @Published var discovered: [CoreBar] = []
     @Published var paired: [Store.PairedCoreBar] = Store.shared.pairedCoreBars
     /// Another bar: its own data key goes to its apps at once (`repushConfig`).
-    @Published var selectedSerial: String? { didSet { if oldValue != selectedSerial { startLink(); barPages.repushConfig() } } }
+    @Published var selectedSerial: String? {
+        didSet {
+            guard oldValue != selectedSerial else { return }
+            resetHomeAssistantAppStatus()
+            startLink()
+            barPages.repushConfig()
+        }
+    }
 
     // Selected CoreBar state
     @Published var modules: [AttachedModule] = [] {
@@ -78,6 +85,9 @@ final class AppModel: ObservableObject {
     /// Settings → Bar home screen (AppModel+Home).
     @Published var barHome = BarHomeStatus()
     @Published var barHomeBusy: String?
+    @Published var homeAssistantApp = HomeAssistantAppStatus()
+    @Published var homeAssistantAppBusy: String?
+    var homeAssistantAppTask: Task<Void, Never>?
     @Published var screensaver: CoreBarSession.ScreensaverConfig?
     // Persistent link ("Mac agent") that answers the CoreBar's push queries. Wording lives in `ConnectionText`.
     @Published var link: CoreBarLink.State = .stopped
@@ -110,6 +120,7 @@ final class AppModel: ObservableObject {
     /// Names + rendered previews of the layers in the last VivoCube package.
     @Published var vivoLayerNames: [String] = []
     @Published var vivoLayerImages: [Int: NSImage] = [:]
+    @Published var vivoHomeAssistantWidgetImages: [Int: NSImage] = [:]
     // Device-reported state (the "twin"), refreshed by `refreshDeviceState()`.
     @Published var vivoLayerShowing: Int?
     @Published var vivoWidgetShowing: Int?

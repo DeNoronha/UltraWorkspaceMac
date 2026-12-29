@@ -80,8 +80,12 @@ enum CardKit {
     static func symbol(_ name: String, color: NSColor, rect: CGRect) {
         let cfg = NSImage.SymbolConfiguration(pointSize: rect.height, weight: .semibold)
         guard let base = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) else { return }
+        tintedImage(base, color: color, rect: rect)
+    }
+
+    static func tintedImage(_ image: NSImage, color: NSColor, rect: CGRect) {
         let tinted = NSImage(size: rect.size); tinted.lockFocus()
-        base.draw(in: NSRect(origin: .zero, size: rect.size)); color.set()
+        image.draw(in: NSRect(origin: .zero, size: rect.size)); color.set()
         NSRect(origin: .zero, size: rect.size).fill(using: .sourceAtop); tinted.unlockFocus()
         tinted.draw(in: rect)
     }

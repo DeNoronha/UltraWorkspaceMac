@@ -12,9 +12,8 @@
 //   values/ic_launcher_background.xml             the flavor's base colour (kept for anything that reads it)
 // and previews of the composed icon to ../../dist/bar-apps/icons/<flavor>.png (216 px) and <flavor>-240.png.
 //
-// The glyph of every flavor except claude is a 3D render from Microsoft's Fluent Emoji set (MIT licence; files and
-// attribution in tools/fluent/, see SOURCES.md there), trimmed to its opaque bounds and fitted into about 62 % of
-// the icon. Claude keeps its hand-drawn starburst. The bar shows the icons at about 240 px on a card.
+// Fluent Emoji glyphs (MIT licence, see tools/fluent/SOURCES.md) are trimmed to their opaque bounds and fitted
+// into about 62 % of the icon. The bar shows the icons at about 240 px on a card.
 
 import AppKit
 import Foundation
@@ -25,13 +24,14 @@ struct Flavor {
     var resDir: String? = nil
     let top: String             // gradient top colour, hex rrggbb (lighter)
     let bottom: String          // gradient bottom colour, hex rrggbb (darker)
-    let glyphColor: String      // hex rrggbb (only the hand-drawn claude glyph uses it)
+    let glyphColor: String      // hex rrggbb (for hand-drawn glyphs)
     let glyph: Glyph
 }
 
 enum Glyph {
     case claude                 // hand-drawn starburst
     case house                  // hand-drawn house (Deckhand Home)
+    case homeAssistant
     case car                    // hand-drawn car with a charge bolt (Zeekr; no maker's picture or logo)
     case fluent(String)         // file name in tools/fluent/
 }
@@ -68,9 +68,9 @@ let flavors: [Flavor] = [
     Flavor(name: "chess", top: "b58863", bottom: "3b2414", glyphColor: "ffffff", glyph: .fluent("chess_pawn_3d.png")),
     Flavor(name: "teams", top: "6366f1", bottom: "1e1b4b", glyphColor: "ffffff", glyph: .fluent("telephone_receiver_3d.png")),
     Flavor(name: "walk", top: "84cc16", bottom: "14532d", glyphColor: "ffffff", glyph: .fluent("paw_prints_3d.png")),
-    // Deckhand Home is its own Gradle module (home/), not a flavor of the kiosk app.
     Flavor(name: "screensaver", top: "5b4bc4", bottom: "17123f", glyphColor: "ffffff", glyph: .fluent("crescent_moon_3d.png")),
     Flavor(name: "home", resDir: "home/src/main/res", top: "4b5a78", bottom: "1c2436", glyphColor: "ffffff", glyph: .house),
+    Flavor(name: "homeassistant", top: "225e81", bottom: "122639", glyphColor: "38bdf8", glyph: .homeAssistant),
 ]
 
 // density name -> scale factor (mdpi = 1 px per dp). The CoreBar is an mdpi screen (160 dpi) and its launcher draws
@@ -229,6 +229,24 @@ func drawHouse(_ cg: CGContext, color tint: CGColor) {
     cg.restoreGState()
 }
 
+func drawHomeAssistant(_ cg: CGContext, color tint: CGColor) {
+    cg.saveGState()
+    cg.scaleBy(x: 1.0 / 67, y: 1.0 / 67)
+    cg.translateBy(x: -20.5, y: -18.5)
+    cg.setStrokeColor(tint)
+    cg.setFillColor(tint)
+    cg.setLineWidth(5)
+    cg.setLineJoin(.round)
+    cg.setLineCap(.round)
+    cg.addLines(between: [P(23, 51), P(54, 24), P(85, 51)])
+    cg.addLines(between: [P(30, 45), P(30, 80), P(78, 80), P(78, 45)])
+    cg.strokePath()
+    cg.addPath(rounded(CGRect(x: 40, y: 53, width: 28, height: 16), 8))
+    cg.addPath(circle(P(60, 61), 5))
+    cg.fillPath(using: .evenOdd)
+    cg.restoreGState()
+}
+
 /// A car seen from the side (estate/SUV shape) with a green charge bolt above it. Unit space 0...1, (0,0) top-left.
 func drawCar(_ cg: CGContext, color tint: CGColor) {
     cg.saveGState()
@@ -288,6 +306,10 @@ func drawGlyph(_ flavor: Flavor, in box: CGRect, _ cg: CGContext) {
         cg.translateBy(x: box.minX, y: box.maxY)
         cg.scaleBy(x: box.width, y: -box.height)
         drawHouse(cg, color: color(flavor.glyphColor))
+    case .homeAssistant:
+        cg.translateBy(x: box.minX, y: box.maxY)
+        cg.scaleBy(x: box.width, y: -box.height)
+        drawHomeAssistant(cg, color: color(flavor.glyphColor))
     case .car:
         cg.translateBy(x: box.minX, y: box.maxY)
         cg.scaleBy(x: box.width, y: -box.height)

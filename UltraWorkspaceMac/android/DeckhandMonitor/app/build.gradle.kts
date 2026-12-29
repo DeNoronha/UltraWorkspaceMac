@@ -61,6 +61,7 @@ android {
             Triple("chess", "nl.denoronha.deckhand.chess", "Chess"),
             Triple("teams", "nl.denoronha.deckhand.teams", "Teams"),
             Triple("walk", "nl.denoronha.deckhand.walk", "Walk"),
+            Triple("homeassistant", "nl.denoronha.deckhand.vivocube", "Home Assistant"),
             // Not a page of its own: the bar's screensaver, showing the pages Deckhand names (src/screensaver).
             Triple("screensaver", "nl.denoronha.deckhand.screensaver", "Deckhand Screensaver"),
         )
@@ -76,6 +77,15 @@ android {
                 buildConfigField("boolean", "ON_BAR", if (flavor in onBar) "true" else "false")
             }
         }
+        named("homeassistant") {
+            versionCode = 7
+            versionName = "1.6"
+            resValue("string", "notification_text", "Home Assistant controls")
+        }
+    }
+
+    sourceSets.named("homeassistant") {
+        assets.directories.add("../../../site/assets/img/icons/licenses/home-assistant")
     }
 
     buildTypes {
@@ -88,4 +98,19 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+androidComponents {
+    onVariants(selector().withFlavor("page" to "homeassistant")) { variant ->
+        variant.packaging.resources.excludes.addAll("META-INF/INDEX.LIST", "META-INF/io.netty.versions.properties")
+    }
+}
+
+dependencies {
+    add("homeassistantImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
+    add("homeassistantImplementation", "com.github.Qinkunex:ultrabarx-integration-sdk:1.1.1")
+    add("homeassistantImplementation", "net.java.dev.jna:jna:5.17.0@aar")
+    add("homeassistantImplementation", "io.netty:netty-all:4.1.94.Final")
+    add("homeassistantImplementation", "com.fasterxml.jackson.core:jackson-databind:2.15.2")
+    add("homeassistantImplementation", "org.slf4j:slf4j-simple:2.0.7")
 }
