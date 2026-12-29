@@ -203,8 +203,10 @@ class MainActivity : Activity() {
         super.onResume()
         if (stopped) return
         hideSystemBars()
-        acquireMulticastLock()
-        startBeaconListener()
+        if (BuildConfig.PAGE != "serverstats") {
+            acquireMulticastLock()
+            startBeaconListener()
+        }
         web.onResume()
         registerReceiver(moduleEvents, IntentFilter(MODULE_EVENT), MODULE_PERMISSION, main)
         if (saver) { main.removeCallbacks(saverTurn); main.postDelayed(saverTurn, saverEveryMs) }
@@ -258,8 +260,8 @@ class MainActivity : Activity() {
         return "${u.scheme}://${u.host}${if (u.port > 0) ":" + u.port else ""}"
     }
 
-    /** A beacon (or the url extra) named Deckhand at [base]: Mac pages ask it for data, on-bar pages for settings. */
     private fun setMac(base: String) {
+        if (BuildConfig.PAGE == "serverstats") return
         if (base != site.macBase) {
             Log.i(TAG, "Deckhand at $base")
             site.macBase = base

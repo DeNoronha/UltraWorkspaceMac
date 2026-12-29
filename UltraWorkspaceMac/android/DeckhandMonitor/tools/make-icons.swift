@@ -12,9 +12,8 @@
 //   values/ic_launcher_background.xml             the flavor's base colour (kept for anything that reads it)
 // and previews of the composed icon to ../../dist/bar-apps/icons/<flavor>.png (216 px) and <flavor>-240.png.
 //
-// The glyph of every flavor except claude is a 3D render from Microsoft's Fluent Emoji set (MIT licence; files and
-// attribution in tools/fluent/, see SOURCES.md there), trimmed to its opaque bounds and fitted into about 62 % of
-// the icon. Claude keeps its hand-drawn starburst. The bar shows the icons at about 240 px on a card.
+// Fluent Emoji artwork and credits are in tools/fluent/. Server Stats uses the Lucide server glyph, with its
+// notice in site/assets/img/icons/licenses/serverstats/. The bar shows icons at about 240 px on a card.
 
 import AppKit
 import Foundation
@@ -25,7 +24,7 @@ struct Flavor {
     var resDir: String? = nil
     let top: String             // gradient top colour, hex rrggbb (lighter)
     let bottom: String          // gradient bottom colour, hex rrggbb (darker)
-    let glyphColor: String      // hex rrggbb (only the hand-drawn claude glyph uses it)
+    let glyphColor: String
     let glyph: Glyph
 }
 
@@ -33,6 +32,7 @@ enum Glyph {
     case claude                 // hand-drawn starburst
     case house                  // hand-drawn house (Deckhand Home)
     case car                    // hand-drawn car with a charge bolt (Zeekr; no maker's picture or logo)
+    case server
     case fluent(String)         // file name in tools/fluent/
 }
 
@@ -58,6 +58,7 @@ let flavors: [Flavor] = [
     Flavor(name: "seo", top: "4f46e5", bottom: "1e1b4b", glyphColor: "ffffff", glyph: .fluent("magnifying_glass_tilted_right_3d.png")),
     Flavor(name: "portfolio", top: "15803d", bottom: "052e16", glyphColor: "ffffff", glyph: .fluent("money_bag_3d.png")),
     Flavor(name: "status", top: "0ea5e9", bottom: "0c2a4a", glyphColor: "ffffff", glyph: .fluent("cloud_3d.png")),
+    Flavor(name: "serverstats", top: "14644f", bottom: "102622", glyphColor: "e3fff7", glyph: .server),
     Flavor(name: "actions", top: "334155", bottom: "0d1117", glyphColor: "ffffff", glyph: .fluent("gear_3d.png")),
     Flavor(name: "jira", top: "2684ff", bottom: "0a2a5c", glyphColor: "ffffff", glyph: .fluent("card_index_dividers_3d.png")),
     Flavor(name: "climate", top: "f97316", bottom: "7c2d12", glyphColor: "ffffff", glyph: .fluent("thermometer_3d.png")),
@@ -271,6 +272,19 @@ func drawFluent(_ art: Artwork, in box: CGRect, _ cg: CGContext) {
     cg.restoreGState()
 }
 
+/// Lucide server glyph in its 24 × 24 view box.
+func drawServer(_ cg: CGContext, color tint: CGColor) {
+    cg.setStrokeColor(tint)
+    cg.setLineWidth(2)
+    cg.setLineCap(.round)
+    for y in [CGFloat(2), 14] {
+        cg.addPath(rounded(CGRect(x: 2, y: y, width: 20, height: 8), 2))
+        cg.move(to: P(6, y + 4))
+        cg.addLine(to: P(6.01, y + 4))
+        cg.strokePath()
+    }
+}
+
 /// Draws the flavor's glyph filling `box` (a square, in the context's current points) with a soft drop shadow.
 func drawGlyph(_ flavor: Flavor, in box: CGRect, _ cg: CGContext) {
     cg.saveGState()
@@ -292,6 +306,10 @@ func drawGlyph(_ flavor: Flavor, in box: CGRect, _ cg: CGContext) {
         cg.translateBy(x: box.minX, y: box.maxY)
         cg.scaleBy(x: box.width, y: -box.height)
         drawCar(cg, color: color(flavor.glyphColor))
+    case .server:
+        cg.translateBy(x: box.minX, y: box.maxY)
+        cg.scaleBy(x: box.width / 24, y: -box.height / 24)
+        drawServer(cg, color: color(flavor.glyphColor))
     }
     cg.endTransparencyLayer()
     cg.restoreGState()

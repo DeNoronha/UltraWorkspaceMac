@@ -31,6 +31,7 @@ struct AppsView: View {
         case "walk": return "pawprint"
         case "screensaver": return "moon.zzz"
         case "status": return "exclamationmark.icloud"
+        case "serverstats": return "server.rack"
         default: return "waveform.path.ecg" }
     }
     /// The app's own launcher icon (bundled by make-app.sh), so the list shows the same picture as the bar; the
@@ -41,6 +42,7 @@ struct AppsView: View {
     static func blurb(_ page: String) -> String {
         switch page {
         case "monitor": return "This Mac, live: CPU history, memory, network up and down, disk and the clock."
+        case "serverstats": return "CPU, RAM, temperatures, disks and pools from Beszel, TrueNAS and Glances, fetched directly by the CoreBar."
         case "claude": return "Which terminal needs you: every Claude Code session of the last hour, the waiting ones pulsing orange, with the project name and what it last said."
         case "crypto": return "Your coins with today's chart — the same coins as the cube's Crypto cards."
         case "weather": return "The weather now plus three days, for your location, and whether it will rain in the next two hours. Tap for the rain radar (KNMI, in and around the Netherlands)."
@@ -187,7 +189,7 @@ struct AppsView: View {
             ToolbarItem(placement: .primaryAction) { UpdateAllButton(screensavers: false) }.accentToolbarItem()
         }
         .onAppear {
-            if model.storeApps.isEmpty { model.refreshAppStore() }
+            model.refreshAppStore(fetchCatalogue: model.storeApps.isEmpty)
             if model.selectedApp == nil { model.selectedApp = BarPages.package(for: AppModel.barAppPages[0].page) }
         }
     }
@@ -305,6 +307,15 @@ struct AppsView: View {
             WalkSettings(feed: model.barPages.walk)
         case "status":
             StatusSettings()
+        case "serverstats":
+            if model.barAppVersion(page) != nil, let serial = model.selectedSerial, let ip = model.ipForSelected() {
+                let device = ServerStatsDevice(serial: serial, address: ip)
+                ServerStatsSettings(device: device).id(device)
+            } else {
+                Section {
+                    Footnote("Install Server Stats on the selected CoreBar to configure its sources.")
+                } header: { Text("Sources") }
+            }
         case "earth":
             Section {
                 Picker("Globe", selection: $settings.earthCenter) {

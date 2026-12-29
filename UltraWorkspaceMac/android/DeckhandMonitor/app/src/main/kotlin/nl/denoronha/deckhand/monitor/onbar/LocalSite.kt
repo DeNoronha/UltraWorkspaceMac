@@ -67,6 +67,7 @@ internal class LocalSite(private val ctx: Context, private val page: String, pri
 
     /** Weather's rain of the next two hours: asked apart from the forecast, so it never holds that up. */
     private val rain: Feed? = if (page == "weather") Feed(600_000) { RainFeed.rain(it) } else null
+    private val serverStats by lazy { ServerStatsRuntime(ctx) }
 
     private fun onDisk() = File(ctx.filesDir, "feeds/$page.json")
 
@@ -96,6 +97,9 @@ internal class LocalSite(private val ctx: Context, private val page: String, pri
         return try {
             when {
                 parts == listOf(page) -> text(shell(), "text/html")
+                page == "serverstats" && method == "GET" && parts == listOf(page, "data.json") ->
+                    text(serverStats.snapshot().toString(), "application/json")
+                page == "serverstats" -> notFound()
                 feed == null -> forward(parts, uri.encodedQuery, method)
                 parts == listOf(page, "data.json") -> {
                     val c = cfg()
@@ -161,7 +165,7 @@ internal class LocalSite(private val ctx: Context, private val page: String, pri
     private var shellCache: String? = null
     private fun shell(): String = shellCache ?: run {
         fun asset(n: String) = ctx.assets.open(n).use { String(it.readBytes(), Charsets.UTF_8) }.removeSuffix("\n")
-        if (page == "monitor") return@run asset("monitor.html").also { shellCache = it }
+        if (page == "monitor" || page == "serverstats") return@run asset("$page.html").also { shellCache = it }
         asset("shell.html").replace("{{TITLE}}", title).replace("{{WAIT}}", if (feed != null) "Loading…" else "Waiting for the Mac…").replace("\n{{JS}}\n", "\n" + asset("$page.js") + "\n")
             .also { shellCache = it }
     }

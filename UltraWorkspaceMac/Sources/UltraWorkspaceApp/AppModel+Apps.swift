@@ -8,8 +8,8 @@ extension AppModel {
     /// bar). nil when neither can be read: what is shown stays as it was.
     func readBarApps(_ session: CoreBarSession) async -> [CoreBarSession.AppInfo]? {
         do { return try await session.listApps() } catch {
-            guard let adb = AdbBridge.find(), let ip = ipForSelected() else { return nil }
-            let bridge = AdbBridge(path: adb, ip: ip)
+            guard let adb = AdbBridge.find() else { return nil }
+            let bridge = AdbBridge(path: adb, ip: session.ip)
             guard await bridge.connect() else { return nil }
             let dump = await bridge.shell("dumpsys package packages | grep -E '^  Package \\[|^    versionName='")
             let system = await bridge.shell("pm list packages -s")
@@ -23,21 +23,41 @@ extension AppModel {
         }
     }
 
-    func refreshAppStore() {
+    func refreshAppStore(fetchCatalogue: Bool = true) {
         guard let bar = selectedCoreBar, let session = session(for: bar) else { return }
+        Task {
+            let list = await readBarApps(session)
+            guard selectedSerial == bar.serialNo else { return }
+            if let list { barApps = list }
+            refreshTurnedOffApps()
+            if let config = try? await session.readScreensaver(), selectedSerial == bar.serialNo {
+                screensaver = config
+            }
+        }
+        guard fetchCatalogue else { return }
         Task {
             do {
                 let apps = try await BarAppStore.fetch()
-                self.storeApps = apps
-                self.appStoreError = nil
-                do { self.storeScreensavers = try await BarAppStore.fetch(appType: BarAppStore.screensaversType) }
-                catch { self.appStoreError = "The screensaver catalogue did not answer: \(error.localizedDescription)" }
-                if let list = await readBarApps(session) { self.barApps = list }
-                self.refreshTurnedOffApps()
-                if let c = try? await session.readScreensaver() { self.screensaver = c }
-                for a in apps + self.storeScreensavers { if let st = try? await session.appStatus(package: a.package) { self.appStatus[a.package] = st } }
+                guard selectedSerial == bar.serialNo else { return }
+                storeApps = apps
+                appStoreError = nil
+                do {
+                    let screensavers = try await BarAppStore.fetch(appType: BarAppStore.screensaversType)
+                    guard selectedSerial == bar.serialNo else { return }
+                    storeScreensavers = screensavers
+                } catch {
+                    guard selectedSerial == bar.serialNo else { return }
+                    appStoreError = "The screensaver catalogue did not answer: \(error.localizedDescription)"
+                }
             } catch {
-                self.appStoreError = "The marketplace did not answer: \(error.localizedDescription)"
+                guard selectedSerial == bar.serialNo else { return }
+                appStoreError = "The marketplace did not answer: \(error.localizedDescription)"
+            }
+            for entry in storeApps + storeScreensavers {
+                guard selectedSerial == bar.serialNo else { return }
+                if let status = try? await session.appStatus(package: entry.package), selectedSerial == bar.serialNo {
+                    appStatus[entry.package] = status
+                }
             }
         }
     }
@@ -185,16 +205,18 @@ extension AppModel {
 
     /// Read which packages Android has turned off (`pm list packages -d`).
     func refreshTurnedOffApps() {
-        guard let adb = AdbBridge.find(), let ip = ipForSelected() else { return }
+        guard let serial = selectedSerial, let adb = AdbBridge.find(), let ip = ipForSelected() else { return }
         Task {
             let bridge = AdbBridge(path: adb, ip: ip)
             guard await bridge.connect() else { return }
             let out = await bridge.shell("pm list packages -d")
+            guard selectedSerial == serial else { return }
             turnedOffApps = Set(out.split(separator: "\n").compactMap { l in
                 l.hasPrefix("package:") ? String(l.dropFirst(8)).trimmingCharacters(in: .whitespaces) : nil
             }.filter(Self.canTurnOff))
             // Every app with an icon in the bar's app list; the ones the launcher does not report are added by name.
             let launchable = await bridge.shell("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")
+            guard selectedSerial == serial else { return }
             let listed = Set(barApps.map(\.packageName))
             var unlisted: [String: String] = [:]
             for l in launchable.split(whereSeparator: \.isNewline) {
