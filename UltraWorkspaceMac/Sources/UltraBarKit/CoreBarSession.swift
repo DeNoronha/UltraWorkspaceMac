@@ -193,12 +193,14 @@ public struct CoreBarSession: Sendable {
 
     private static func endpoint(_ e: [String: Any]) -> AttachedModule {
         let serial = (e["serialNumber"] as? String) ?? (e["serialNo"] as? String) ?? (e["uid"] as? String) ?? ""
+        let node = (e["netId"] as? Int).flatMap { (1...1022).contains($0) ? $0 : nil }
         return AttachedModule(
             deviceId: (e["uid"] as? String) ?? serial,
             name: (e["name"] as? String) ?? "",
             type: productType(e["productId"]),
             online: (e["online"] as? Bool) ?? true,
-            serial: serial
+            serial: serial,
+            wiredNode: (e["interfaceType"] as? String)?.lowercased() == "can" ? node : nil
         )
     }
 

@@ -107,6 +107,7 @@ final class AppModel: ObservableObject {
     let agentNetworkStats = NetworkStats()
     /// Layers in the last VivoCube package (for DotKey / card "next" stepping).
     var lastPublishedVivoLayers = 1
+    var lastPublishedHomeAssistantLayer: Int?
     var audiobooksTileTask: Task<Void, Never>?
     var lastAudiobooksTile: AudiobooksTile?
     var coverRefreshTask: Task<Void, Never>?
@@ -120,6 +121,7 @@ final class AppModel: ObservableObject {
     /// Names + rendered previews of the layers in the last VivoCube package.
     @Published var vivoLayerNames: [String] = []
     @Published var vivoLayerImages: [Int: NSImage] = [:]
+    @Published var vivoHomeAssistantWidgetImages: [Int: NSImage] = [:]
     // Device-reported state (the "twin"), refreshed by `refreshDeviceState()`.
     @Published var vivoLayerShowing: Int?
     @Published var vivoWidgetShowing: Int?

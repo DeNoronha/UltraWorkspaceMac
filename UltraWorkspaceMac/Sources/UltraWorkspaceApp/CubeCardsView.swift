@@ -8,6 +8,7 @@ struct CubeCardsView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var settings: AppSettings
     @StateObject private var pm = PreviewModel()
+    @State private var homeAssistantPreviewState: HomeAssistantCardState = .on
 
     var body: some View {
         LibraryLayout {
@@ -39,8 +40,16 @@ struct CubeCardsView: View {
         .onAppear { reload() }
         .onChange(of: model.selectedAddon) { _ in reload() }
         .onChange(of: settings.vivoPicturePath) { _ in reload() }
+        .onChange(of: settings.homeAssistantCard) { _ in
+            if model.selectedAddon == .homeAssistant { reload() }
+        }
+        .onChange(of: homeAssistantPreviewState) { _ in reload() }
     }
-    private func reload() { pm.reload { await model.previewImage(model.selectedAddon, settings: settings) } }
+    private func reload() {
+        let theme = model.selectedAddon
+        let state = homeAssistantPreviewState
+        pm.reload { await model.previewImage(theme, settings: settings, homeAssistantState: state) }
+    }
 
     private var header: some View {
         let t = model.selectedAddon, onCube = settings.vivoCards.contains(t)
@@ -57,7 +66,17 @@ struct CubeCardsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Label(t.title, systemImage: t.icon).font(.title2).bold()
                     Text(Self.blurb(t)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Button("Redraw Preview") { reload() }.help("Draw the card again with the current settings")
+                    if t == .homeAssistant {
+                        Picker("Preview state", selection: $homeAssistantPreviewState) {
+                            Text("On").tag(HomeAssistantCardState.on)
+                            Text("Off").tag(HomeAssistantCardState.off)
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .fixedSize()
+                    } else {
+                        Button("Redraw Preview") { reload() }.help("Draw the card again with the current settings")
+                    }
                 }
             }
             Toggle("Show on cube", isOn: Binding(get: { onCube }, set: { on in
@@ -71,7 +90,9 @@ struct CubeCardsView: View {
                 StatusLabel("The cube is full (\(AppModel.maxVivoLayers) cards). Remove one on the VivoCube page.", .info)
             } else if onCube {
                 HStack {
-                    if model.lastCubeSentAt != nil, !model.cubeOffline, CoreBarSession.UploadDiag.shared.last.hasPrefix("accepted") {
+                    if t == .homeAssistant, !settings.homeAssistantCardReady {
+                        StatusLabel("Finish the Home Assistant setup before sending your cards.", .attention)
+                    } else if model.lastCubeSentAt != nil, !model.cubeOffline, CoreBarSession.UploadDiag.shared.last.hasPrefix("accepted") {
                         StatusLabel("On the cube.", .ok)
                     } else {
                         StatusLabel(model.lastCubeSentAt == nil ? "In the cube's list, not sent yet." : "In the cube's list; the last send did not arrive.", .attention)
@@ -81,7 +102,9 @@ struct CubeCardsView: View {
                 }
             }
         } footer: {
-            Footnote("The cube gets a new picture every 5 minutes at most, so these cards show slow-changing things.")
+            if t != .homeAssistant {
+                Footnote("The cube gets a new picture every 5 minutes at most, so these cards show slow-changing things.")
+            }
         }
     }
 
@@ -106,6 +129,7 @@ struct CubeCardsView: View {
         case .crypto, .crypto2, .crypto3, .crypto4, .crypto5: return "Up to five coins, each its own card: the price, today's range and chart (CoinGecko, no key)."
         case .calendar: return "Your next events from the calendars you choose, in their colours."
         case .date: return "Today's date: weekday, day, month and year."
+        case .homeAssistant: return "See and control a Home Assistant light or switch on the cube."
         case .picture: return "A picture of your own, scaled to the cube's 240 × 240 screen."
         default: return "" // live-feed cards are not in the library (Theme.isLiveFeed)
         }
@@ -168,6 +192,8 @@ struct CardSettingsSections: View {
                 TextField("Daily budget", value: $settings.claudeDailyBudget, format: .number, prompt: Text("Tokens, e.g. 20000000"))
                 Toggle("Notify me when a session waits for me", isOn: $settings.claudeNotifyWaiting)
             } header: { Text("Claude Code") } footer: { Footnote("Anthropic publishes no per-plan limits, so the % is against your own budget; 0 shows no %.") }
+        case .homeAssistant:
+            HomeAssistantCardSettings()
         case .picture:
             Section("Picture") {
                 LabeledContent("Picture") {

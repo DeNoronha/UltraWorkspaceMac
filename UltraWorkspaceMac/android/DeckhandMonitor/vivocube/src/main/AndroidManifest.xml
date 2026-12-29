@@ -38,11 +38,13 @@
 
         <service
             android:name=".HomeAssistantService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:exported="true"
+            android:foregroundServiceType="specialUse"
+            android:permission="com.ultrabar.plugin.SERVER_REGISER_PERMISSION">
+            <meta-data android:name="ultrabar.plugin" android:value="nl.denoronha.deckhand.vivocube" />
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps configured Home Assistant entity states up to date." />
+                android:value="Keeps the physical VivoCube Home Assistant control responsive while Deckhand is closed." />
         </service>
 
         <receiver android:name=".HomeAssistantStartupReceiver" android:exported="false">

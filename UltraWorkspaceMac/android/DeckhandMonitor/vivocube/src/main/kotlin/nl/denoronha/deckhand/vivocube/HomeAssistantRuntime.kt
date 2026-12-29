@@ -2,9 +2,13 @@ package nl.denoronha.deckhand.vivocube
 
 import android.content.Context
 import android.os.SystemClock
+import org.json.JSONObject
 import java.io.Closeable
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class HomeAssistantDashboard(
     val configured: Boolean,
@@ -21,26 +25,36 @@ internal data class HomeAssistantDashboardTile(
 internal class HomeAssistantRuntime(private val context: Context) : Closeable {
     private val worker = Executors.newSingleThreadScheduledExecutor()
     private var credentials: HomeAssistantCredentials? = null
+    private var cube: CubeInstallation? = null
     private var dashboardSelection = emptyList<HomeAssistantTarget>()
     private var connection: HomeAssistantConnection? = null
     private val subscriptions = mutableMapOf<String, Subscription>()
+    private var control: HomeAssistantCubeBarControl? = null
+    private var reader: VivoCubeCanReader? = null
+    private val tapQueued = AtomicBoolean()
+    private var lastCheck = -1_000L
+    private var nextCheck: ScheduledFuture<*>? = null
     @Volatile var dashboard: HomeAssistantDashboard? = null
         private set
     init {
         reload()
+        worker.scheduleWithFixedDelay(::reconcile, 3, 3, TimeUnit.SECONDS)
     }
 
     fun reload() = execute {
         val config = runCatching { HomeAssistantProvisioning.load(context) }
             .getOrDefault(HomeAssistantConfiguration())
+        val nextCube = config.cube?.let { runCatching { CubeInstallation.from(it) }.getOrNull() }
         if (config.credentials != credentials) {
             connection?.close()
             connection = null
             subscriptions.clear()
             credentials = config.credentials
         }
-        dashboardSelection = config.dashboard
-        val watched = dashboardSelection.mapTo(hashSetOf()) { it.id }
+        if (nextCube != cube) updateCube(nextCube)
+        dashboardSelection = dashboardTargets(config.dashboard, cube?.target)
+        val watched = dashboardSelection.mapTo(mutableSetOf()) { it.id }
+        cube?.target?.id?.let(watched::add)
         subscriptions.keys.retainAll(watched)
         if (watched.isEmpty()) {
             connection?.close()
@@ -52,6 +66,7 @@ internal class HomeAssistantRuntime(private val context: Context) : Closeable {
                 active.watch(watched)
             }
         }
+        if (cube != null) scheduleCheck()
         publishDashboard()
     }
 
@@ -65,9 +80,43 @@ internal class HomeAssistantRuntime(private val context: Context) : Closeable {
                         watch.toggleFailed = false
                     }
                     publishDashboard()
+                    if (cube?.target?.id?.let(updates::containsKey) == true) scheduleCheck()
                 }
             }
         }
+
+    private fun updateCube(next: CubeInstallation?) {
+        reader?.close()
+        reader = null
+        control = null
+        cube = next
+        if (next == null) return
+
+        control = HomeAssistantCubeBarControl("127.0.0.1", next.barToken, next.barPin, next.barPort)
+        next.wiredNode?.let { node ->
+            val decoder = VivoCubeCanTapDecoder(node, next.widgets.all)
+            val wire = VivoCubeCanReader frame@{ canId, data, elapsedMillis ->
+                val widget = decoder.receive(canId, data, elapsedMillis) ?: return@frame
+                if (!tapQueued.compareAndSet(false, true)) return@frame
+                execute {
+                    try {
+                        if (cube === next && SystemClock.elapsedRealtime() - elapsedMillis <= 1_000) {
+                            toggleActive(next, setOf(widget))
+                        }
+                    } finally {
+                        tapQueued.set(false)
+                    }
+                }
+            }
+            reader = wire
+            wire.start()
+        }
+    }
+
+    fun toggle(complete: (Boolean) -> Unit) = execute {
+        val current = cube
+        complete(current != null && toggleActive(current, current.widgets.all))
+    }
 
     fun toggleDashboard(targetId: String, turnOn: Boolean) = execute {
         if (dashboardSelection.none { it.id == targetId }) return@execute
@@ -81,11 +130,43 @@ internal class HomeAssistantRuntime(private val context: Context) : Closeable {
         connection?.refresh(ids.toSet())
     }
 
+    private fun toggleActive(current: CubeInstallation, widgets: Set<Int>): Boolean {
+        val watch = subscriptions[current.target.id] ?: return false
+        if (!watch.canToggle()) return false
+        if (control?.isActive(current.serial, current.layer, widgets) != true) return false
+        return watch.toggle()
+    }
+
     private fun publishDashboard() {
         dashboard = HomeAssistantDashboard(credentials != null, dashboardSelection.map { target ->
             val watch = subscriptions[target.id]
             HomeAssistantDashboardTile(target, watch?.state, watch?.toggling ?: false, watch?.toggleFailed ?: false)
         })
+    }
+
+    private fun reconcile() {
+        val current = cube ?: return
+        if (SystemClock.elapsedRealtime() - lastCheck < 800L) {
+            scheduleCheck()
+            return
+        }
+        val state = subscriptions[current.target.id]?.state ?: HomeAssistantState.UNAVAILABLE
+        reader?.start()
+        control?.reconcile(current.serial, current.layer, current.widgets[state], current.widgets.all)
+        lastCheck = SystemClock.elapsedRealtime()
+    }
+
+    private fun scheduleCheck() {
+        if (nextCheck != null || worker.isShutdown) return
+        val delay = (lastCheck + 800L - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        nextCheck = try {
+            worker.schedule({
+                nextCheck = null
+                reconcile()
+            }, delay, TimeUnit.MILLISECONDS)
+        } catch (_: RejectedExecutionException) {
+            null
+        }
     }
 
     private fun execute(action: () -> Unit) {
@@ -94,9 +175,11 @@ internal class HomeAssistantRuntime(private val context: Context) : Closeable {
 
     override fun close() {
         execute {
+            reader?.close()
             connection?.close()
             connection = null
             subscriptions.clear()
+            cube = null
         }
         worker.shutdown()
     }
@@ -128,5 +211,47 @@ internal class HomeAssistantRuntime(private val context: Context) : Closeable {
             publishDashboard()
             return true
         }
+    }
+
+    private data class CubeInstallation(
+        val target: HomeAssistantTarget, val barPort: Int, val barToken: String, val barPin: String,
+        val serial: String, val layer: Int, val widgets: HomeAssistantCubeWidgets, val wiredNode: Int?,
+    ) {
+        companion object {
+            fun from(json: JSONObject): CubeInstallation {
+                val layer = json.getInt("layer")
+                return CubeInstallation(
+                    HomeAssistantProvisioning.target(json), json.getInt("coreBarPort"),
+                    json.getString("coreBarToken"), json.getString("coreBarCertPin"),
+                    json.getString("serial"), layer,
+                    json.optJSONObject("widgets")?.let(HomeAssistantCubeWidgets::from) ?: HomeAssistantCubeWidgets.legacy(layer),
+                    json.optInt("wiredNode", -1).takeIf { it in 1..1022 },
+                )
+            }
+        }
+    }
+}
+
+internal data class HomeAssistantCubeWidgets(val off: Int, val on: Int, val unavailable: Int) {
+    val all = setOf(off, on, unavailable)
+
+    operator fun get(state: HomeAssistantState): Int = when (state) {
+        HomeAssistantState.OFF -> off
+        HomeAssistantState.ON -> on
+        HomeAssistantState.UNAVAILABLE -> unavailable
+    }
+
+    fun toJSON(): JSONObject = JSONObject().put("off", off).put("on", on).put("unavailable", unavailable)
+
+    companion object {
+        fun from(json: JSONObject): HomeAssistantCubeWidgets {
+            val off = json.get("off")
+            val on = json.get("on")
+            val unavailable = json.get("unavailable")
+            require(off is Int && on is Int && unavailable is Int)
+            return HomeAssistantCubeWidgets(off, on, unavailable)
+        }
+
+        fun legacy(layer: Int) = HomeAssistantCubeWidgets(200 + layer, 300 + layer, 400 + layer)
     }
 }

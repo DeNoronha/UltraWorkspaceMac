@@ -29,7 +29,7 @@ struct VivoCubeView: View {
                     .labelStyle(.titleAndIcon)
                     .prominentAction()
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(settings.vivoCards.isEmpty || model.cubeProgress.isRunning || model.isWorking)
+                    .disabled(settings.vivoCards.isEmpty || model.cubeProgress.isRunning || model.isWorking || homeAssistantSetupIncomplete)
                     .help("Draw the cards, upload them as one package and show card 1 (⌘↩)")
             }.accentToolbarItem()
         }
@@ -44,12 +44,20 @@ struct VivoCubeView: View {
     // MARK: Twin — the card the device says it is on
 
     private var showingLayer: Int { model.vivoLayerShowing ?? (model.vivoLayerIndex + 1) }
+    private var showingImage: NSImage? {
+        if showingLayer == model.lastPublishedHomeAssistantLayer, let widget = model.vivoWidgetShowing,
+           let preview = model.vivoHomeAssistantWidgetImages[widget] {
+            return preview
+        }
+        return model.vivoLayerImages[showingLayer]
+    }
+
     private var twin: some View {
         Section("On the cube now") {
             HStack(alignment: .center, spacing: 20) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black)
-                    if let img = model.vivoLayerImages[showingLayer] {
+                    if let img = showingImage {
                         Image(nsImage: img).resizable().interpolation(.high)
                             .frame(width: 150, height: 150).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                             .opacity(model.vivoScreenOn == false ? 0.25 : (model.cubePackageStale ? 0.3 : 1))
@@ -84,6 +92,10 @@ struct VivoCubeView: View {
 
     // MARK: Ordered card list
 
+    private var homeAssistantSetupIncomplete: Bool {
+        settings.vivoCards.contains(.homeAssistant) && !settings.homeAssistantCardReady
+    }
+
     private var cards: some View {
         Section {
             if settings.vivoCards.isEmpty { Text("No cards yet. Add one below.").foregroundStyle(.secondary) }
@@ -92,6 +104,10 @@ struct VivoCubeView: View {
                     Text("\(i + 1)").font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 16)
                     Label(t.title, systemImage: t.icon)
                     if t == .picture, settings.vivoPicturePath.isEmpty { Tag("Choose a picture", .attention) }
+                    if t == .homeAssistant {
+                        if homeAssistantSetupIncomplete { Tag("Finish setup", .attention) }
+                        else { Text(settings.homeAssistantCardEntity?.displayName ?? "Home Assistant").font(.callout).foregroundStyle(.secondary).lineLimit(1) }
+                    }
                     if t == .crypto {
                         let coins = settings.cryptoCoinsConfigured
                         if coins.isEmpty { Tag("Choose coins", .attention) }

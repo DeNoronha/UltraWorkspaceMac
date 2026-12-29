@@ -2,6 +2,44 @@ import CryptoKit
 import Foundation
 import UltraBarKit
 
+@MainActor
+struct HomeAssistantCubePublication {
+    let entity: HomeAssistantEntitySelection
+    let unavailable: [UInt8]
+    let off: [UInt8]
+    let on: [UInt8]
+
+    init?(configuration: HomeAssistantCardConfiguration, entity: HomeAssistantEntitySelection) {
+        guard let unavailable = HomeAssistantCard.render(configuration: configuration, name: entity.displayName, state: .unavailable),
+              let off = HomeAssistantCard.render(configuration: configuration, name: entity.displayName, state: .off),
+              let on = HomeAssistantCard.render(configuration: configuration, name: entity.displayName, state: .on) else { return nil }
+        self.entity = entity
+        self.unavailable = unavailable
+        self.off = off
+        self.on = on
+    }
+}
+
+struct HomeAssistantCubeWidgets: Encodable {
+    let off: Int
+    let on: Int
+    let unavailable: Int
+
+    init(layer: Int) {
+        off = 110 + (layer - 1) * 3
+        on = off + 1
+        unavailable = off + 2
+    }
+
+    subscript(state: HomeAssistantCardState) -> Int {
+        switch state {
+        case .off: off
+        case .on: on
+        case .unavailable: unavailable
+        }
+    }
+}
+
 struct HomeAssistantAppStatus: Sendable {
     var installed: (name: String, code: Int)?
     var checkedAt: Date?
@@ -31,8 +69,8 @@ private enum HomeAssistantAppAction {
 }
 
 enum HomeAssistantSetupError: LocalizedError {
-    case noBar, targetChanged, noBridge, noHelper, updateHelper, codeMismatch, verificationNeeded, rejected
-    case tooManyEntities, setupTooLarge
+    case noBar, targetChanged, noBridge, noHelper, updateHelper, codeMismatch, verificationNeeded, noPairingPin, rejected
+    case tooManyEntities, setupTooLarge, connectionNeeded
     case installFailed(String), removeFailed, openFailed
 
     var errorDescription: String? {
@@ -44,8 +82,10 @@ enum HomeAssistantSetupError: LocalizedError {
         case .updateHelper: "Update Home Assistant from Apps on this CoreBar."
         case .codeMismatch: "The code didn't match. Enter the code shown on the CoreBar."
         case .verificationNeeded: "Open Apps → Home Assistant and choose Save to CoreBar to verify the app."
+        case .noPairingPin: "Reconnect with Deckhand to verify the CoreBar’s pairing certificate."
         case .rejected: "Home Assistant could not complete the request. Try again."
         case .tooManyEntities: "The CoreBar supports up to \(HomeAssistantEntitySelection.maximumConfiguredCount) Home Assistant entities."
+        case .connectionNeeded: "Save your Home Assistant connection in Apps before sending the card."
         case .setupTooLarge: "The Home Assistant settings are too large to send. Remove a few entities and try again."
         case .installFailed(let detail):
             detail.isEmpty ? "The CoreBar could not install Home Assistant." : "Home Assistant installation failed. \(detail)"
@@ -59,8 +99,13 @@ enum HomeAssistantSetupError: LocalizedError {
 extension AppModel {
     nonisolated static let homeAssistantAppPackage = "nl.denoronha.deckhand.vivocube"
     nonisolated static let homeAssistantAppAPK = "VivoCubeHelper"
-    nonisolated static let homeAssistantBundledVersion = "1.5"
-    nonisolated static let homeAssistantAppVersionCode = 6
+    nonisolated static let homeAssistantBundledVersion = "1.6"
+    nonisolated static let homeAssistantAppVersionCode = 7
+
+    func openHomeAssistantApp() {
+        selectedApp = Self.homeAssistantAppPackage
+        nav = .apps
+    }
 
     var homeAssistantAppVersion: String? {
         if homeAssistantApp.checkedAt != nil { return homeAssistantApp.installed?.name }
@@ -80,6 +125,10 @@ extension AppModel {
     private var homeAssistantAppTarget: HomeAssistantAppTarget? {
         guard let serial = selectedCoreBar?.serialNo, let ip = address(for: serial), !ip.isEmpty else { return nil }
         return HomeAssistantAppTarget(serial: serial, ip: ip)
+    }
+
+    var hasHomeAssistantSetupKey: Bool {
+        homeAssistantAppTarget.flatMap { UserDefaults.standard.data(forKey: $0.keyPreference) } != nil
     }
 
     func resetHomeAssistantAppStatus() {
@@ -191,6 +240,15 @@ extension AppModel {
         UserDefaults.standard.set(reply.key, forKey: target.keyPreference)
     }
 
+    func requireHomeAssistantForCubeSend(session: CoreBarSession) async throws {
+        guard let target = homeAssistantAppTarget, target.ip == session.ip else { throw HomeAssistantSetupError.noBar }
+        let adb = try await homeAssistantBridge(for: target)
+        try await requireHomeAssistantApp(adb, target: target, minimumVersionCode: Self.homeAssistantAppVersionCode)
+        _ = try await verifiedHomeAssistantIdentity(adb, target: target)
+        let status: HomeAssistantRuntimeStatus = try await homeAssistantRequest(adb, "status", target: target)
+        guard status.homeAssistantConfigured else { throw HomeAssistantSetupError.connectionNeeded }
+    }
+
     private func requireHomeAssistantApp(_ adb: AdbBridge, target: HomeAssistantAppTarget, minimumVersionCode: Int = 5) async throws {
         let installed = await adb.packageVersion(Self.homeAssistantAppPackage)
         try checkHomeAssistantAppTarget(target)
@@ -214,6 +272,28 @@ extension AppModel {
                                                        .init(entityID: $0.id, entityName: $0.provisioningName)
                                                    })
         try await sendHomeAssistantSetup(payload, identity: identity, method: "saveConnection", adb: adb, target: target)
+    }
+
+    func configureHomeAssistantCube(_ publication: HomeAssistantCubePublication?, session: CoreBarSession,
+                                    serial: String, layer: Int?) async throws {
+        guard let target = homeAssistantAppTarget, target.ip == session.ip else { throw HomeAssistantSetupError.noBar }
+        let adb = try await homeAssistantBridge(for: target)
+        let identity = try await verifiedHomeAssistantIdentity(adb, target: target)
+        var payload = HomeAssistantCubeSetup(revision: identity.revision, enabled: layer != nil)
+        if let layer {
+            guard let publication else { throw HomeAssistantSetupError.rejected }
+            guard let pin = session.certPin else { throw HomeAssistantSetupError.noPairingPin }
+            payload.entityID = publication.entity.id
+            payload.entityName = publication.entity.provisioningName
+            payload.coreBarPort = Int(session.port)
+            payload.coreBarToken = session.token
+            payload.coreBarCertPin = pin
+            payload.serial = serial
+            payload.layer = layer
+            payload.widgets = HomeAssistantCubeWidgets(layer: layer)
+            payload.wiredNode = modules.first { $0.serial == serial && $0.isVivoCube }?.wiredNode
+        }
+        try await sendHomeAssistantSetup(payload, identity: identity, method: "save", adb: adb, target: target)
     }
 
     private func sendHomeAssistantSetup(_ payload: some Encodable, identity: HomeAssistantSetupIdentity,
@@ -277,6 +357,8 @@ extension AppModel {
 
 }
 
+private struct HomeAssistantRuntimeStatus: Decodable { let homeAssistantConfigured: Bool }
+
 private struct HomeAssistantSetupReply: Decodable { let ok: Bool }
 private struct HomeAssistantSetupIdentity: Decodable {
     let key: Data
@@ -285,6 +367,20 @@ private struct HomeAssistantSetupIdentity: Decodable {
 private struct HomeAssistantSetupEnvelope: Encodable {
     let key: Data
     let sealed: Data
+}
+
+private struct HomeAssistantCubeSetup: Encodable {
+    let revision: String
+    let enabled: Bool
+    var entityID: String?
+    var entityName: String?
+    var coreBarPort: Int?
+    var coreBarToken: String?
+    var coreBarCertPin: String?
+    var serial: String?
+    var layer: Int?
+    var widgets: HomeAssistantCubeWidgets?
+    var wiredNode: Int?
 }
 
 private struct HomeAssistantConnectionSetup: Encodable {

@@ -46,8 +46,21 @@ final class AppSettings: ObservableObject {
     @Published var vivoPicturePath: String = "" { didSet { save() } }
     @Published var homeAssistantConnection = HomeAssistantConnectionSettings() { didSet { save() } }
     private var legacyHomeAssistantSettings: LegacyHomeAssistantSettings?
+    @Published var homeAssistantCard = HomeAssistantCardConfiguration() { didSet { save() } }
     @Published private(set) var homeAssistantEntities: [HomeAssistantEntitySelection] = []
     @Published private(set) var homeAssistantToken = ""
+
+    var homeAssistantCardEntity: HomeAssistantEntitySelection? {
+        homeAssistantEntities.first { $0.id == homeAssistantCard.entityID }
+    }
+
+    var homeAssistantCardReady: Bool {
+        guard homeAssistantCardEntity != nil else { return false }
+        return homeAssistantCard.iconMode != .custom || (
+            HomeAssistantCardAssets.hasImage(named: homeAssistantCard.onImage) &&
+            HomeAssistantCardAssets.hasImage(named: homeAssistantCard.offImage)
+        )
+    }
 
     func addHomeAssistantEntities(_ selections: [HomeAssistantEntitySelection]) {
         let entities = Self.uniqueHomeAssistantEntities(homeAssistantEntities + selections)
@@ -59,7 +72,13 @@ final class AppSettings: ObservableObject {
     func removeHomeAssistantEntity(id: String) {
         guard let index = homeAssistantEntities.firstIndex(where: { $0.id == id }) else { return }
         homeAssistantEntities.remove(at: index)
-        save()
+        if homeAssistantCard.entityID == id {
+            var card = homeAssistantCard
+            card.entityID = ""
+            homeAssistantCard = card
+        } else {
+            save()
+        }
     }
 
     private static func uniqueHomeAssistantEntities(_ selections: [HomeAssistantEntitySelection]) -> [HomeAssistantEntitySelection] {
@@ -213,6 +232,7 @@ final class AppSettings: ObservableObject {
         var vivoPicturePath: String? = nil
         var homeAssistantConnection: HomeAssistantConnectionSettings? = nil
         var homeAssistantCard: LegacyHomeAssistantSettings? = nil
+        var homeAssistantCubeCard: HomeAssistantCardConfiguration? = nil
         var homeAssistantDashboardEntity: HomeAssistantEntitySelection? = nil
         var homeAssistantEntities: [HomeAssistantEntitySelection]? = nil
         // Retired cube cards (world clock / clock, 2026-11-03); kept so old settings.json still decodes.
@@ -353,6 +373,12 @@ final class AppSettings: ObservableObject {
                 p.homeAssistantDashboardEntity ?? HomeAssistantEntitySelection(),
             ]
             homeAssistantEntities = Self.uniqueHomeAssistantEntities(p.homeAssistantEntities ?? legacyEntities)
+            if let card = p.homeAssistantCubeCard {
+                homeAssistantCard = card
+            } else if let legacyHomeAssistantSettings {
+                homeAssistantCard = HomeAssistantCardConfiguration(legacy: legacyHomeAssistantSettings)
+            }
+            legacyHomeAssistantSettings = nil
             dateStyle = p.dateStyle ?? .long
             dateShowWeekday = p.dateShowWeekday ?? true
             dateShowYear = p.dateShowYear ?? true
@@ -415,6 +441,7 @@ final class AppSettings: ObservableObject {
                           vivoSwitchMode: vivoSwitchMode, vivoPicturePath: vivoPicturePath,
                           homeAssistantConnection: homeAssistantConnection.sanitizedForPersistence,
                           homeAssistantCard: legacyHomeAssistantSettings,
+                          homeAssistantCubeCard: homeAssistantCard,
                           homeAssistantEntities: homeAssistantEntities,
                           dateStyle: dateStyle, dateShowWeekday: dateShowWeekday, dateShowYear: dateShowYear,
                           cryptoCoins: cryptoCoins, cryptoCurrency: cryptoCurrency, calendarIDs: calendarIDs,

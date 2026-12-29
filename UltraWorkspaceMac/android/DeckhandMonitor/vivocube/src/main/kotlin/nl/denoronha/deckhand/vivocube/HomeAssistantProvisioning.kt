@@ -40,6 +40,9 @@ class HomeAssistantProvisioning : ContentProvider() {
     companion object {
         internal fun load(context: Context): HomeAssistantConfiguration = HomeAssistantStore.load(context)
 
+        internal fun target(json: JSONObject): HomeAssistantTarget =
+            HomeAssistantStore.run { json.entity() }
+
         internal fun setupCode(context: Context): String = MessageDigest.getInstance("SHA-256")
             .digest(decode(HomeAssistantStore.publicKey(context)))
             .take(6).joinToString("") { "%02X".format(it.toInt() and 0xff) }
@@ -60,8 +63,8 @@ class HomeAssistantProvisioning : ContentProvider() {
                 }
                 "status" -> JSONObject().put("ok", true)
                     .put("homeAssistantConfigured", load(app).credentials != null)
-                "saveConnection" -> {
-                    HomeAssistantStore.saveConnection(app, arg)
+                "save", "saveConnection" -> {
+                    HomeAssistantStore.save(app, arg, method)
                     HomeAssistantService.start(app, reload = true)
                     JSONObject().put("ok", true)
                 }
@@ -70,7 +73,7 @@ class HomeAssistantProvisioning : ContentProvider() {
         } catch (_: StaleHomeAssistantSetup) {
             errorReply("The settings changed on this CoreBar. Reload the setup information and try again.")
         } catch (_: IllegalArgumentException) {
-            errorReply("Check the Home Assistant settings.")
+            errorReply("Check the Home Assistant and VivoCube settings.")
         } catch (_: Exception) {
             errorReply("The CoreBar could not apply the Home Assistant settings.")
         } finally {
@@ -102,6 +105,7 @@ private object HomeAssistantStore {
     private const val MAX_ARGUMENT = 32_768
     private const val MAX_CONFIG = 16_384
     private val random = SecureRandom()
+    private val certPin = Regex("[0-9a-fA-F]{64}")
 
     @Synchronized
     fun deviceKey(context: Context): JSONObject = JSONObject()
@@ -116,26 +120,42 @@ private object HomeAssistantStore {
         val saved = read(context, "configuration")
         val cube = saved?.optJSONObject("settings")
         val credentials = (saved?.optJSONObject("connection") ?: cube)?.let(::readCredentials)
-        return HomeAssistantConfiguration(credentials,
-            dashboardTargets(saved?.dashboardTargets(), cube?.entity()))
+        return HomeAssistantConfiguration(credentials, cube, saved?.dashboardTargets())
     }
 
     @Synchronized
-    fun saveConnection(context: Context, arg: String?) {
+    fun save(context: Context, arg: String?, method: String) {
         val payload = open(identity(context), arg)
         val saved = configuration(context)
         if (payload.getString("revision") != saved.getString("revision")) {
             throw StaleHomeAssistantSetup()
         }
 
-        val targets = when {
-            payload.has("entities") -> payload.getJSONArray("entities").targets()
-            payload.has("entityID") -> if (payload.isNull("entityID")) emptyList() else listOf(payload.entity())
-            else -> saved.dashboardTargets().orEmpty()
-        }
         val updated = JSONObject().put("revision", newRevision())
-            .put("connection", readCredentials(payload).toJSON())
-            .put("entities", JSONArray(targets.map { it.toJSON() }))
+
+        val connectionOnly = method == "saveConnection"
+        val existingCube = saved.optJSONObject("settings")
+        val existingConnection = saved.optJSONObject("connection") ?: existingCube
+        val credentials = if (connectionOnly) payload else existingConnection
+        if (credentials != null) updated.put("connection", readCredentials(credentials).toJSON())
+
+        if (connectionOnly) {
+            if (existingCube != null) updated.put("settings", cleanCube(existingCube))
+        } else {
+            val enabled = payload.get("enabled")
+            require(enabled is Boolean)
+            if (enabled) {
+                require(credentials != null)
+                updated.put("settings", cleanCube(payload))
+            }
+        }
+
+        val targets = when {
+            connectionOnly && payload.has("entities") -> payload.getJSONArray("entities").targets()
+            connectionOnly && payload.has("entityID") -> if (payload.isNull("entityID")) null else listOf(payload.entity())
+            else -> saved.dashboardTargets()
+        }
+        if (targets != null) updated.put("entities", JSONArray(targets.map { it.toJSON() }))
 
         write(context, "configuration", updated)
     }
@@ -162,7 +182,33 @@ private object HomeAssistantStore {
         )
     }
 
-    private fun JSONObject.entity(): HomeAssistantTarget {
+    private fun cleanCube(raw: JSONObject): JSONObject {
+        val port = raw.get("coreBarPort")
+        require(port is Int && port in 1..65535)
+        val coreBarToken = raw.string("coreBarToken", 1024)
+        val pin = raw.string("coreBarCertPin", 64)
+        require(certPin.matches(pin))
+        val serial = raw.string("serial", 128)
+        val layer = raw.get("layer")
+        require(layer is Int && layer in 1..6)
+
+        val cleaned = raw.entity().toJSON().put("enabled", true).put("coreBarPort", port)
+            .put("coreBarToken", coreBarToken).put("coreBarCertPin", pin.lowercase())
+            .put("serial", serial).put("layer", layer)
+        if (raw.has("widgets")) {
+            val widgets = HomeAssistantCubeWidgets.from(raw.getJSONObject("widgets"))
+            require(widgets.all.size == 3 && widgets.all.all { it in 1..255 })
+            cleaned.put("widgets", widgets.toJSON())
+        }
+        if (raw.has("wiredNode")) {
+            val node = raw.get("wiredNode")
+            require(raw.has("widgets") && node is Int && node in 1..1022)
+            cleaned.put("wiredNode", node)
+        }
+        return cleaned
+    }
+
+    internal fun JSONObject.entity(): HomeAssistantTarget {
         val id = string("entityID", 255)
         require(homeAssistantEntityId.matches(id))
         val name = if (isNull("entityName")) null else string("entityName", 255).trim().ifEmpty { null }
