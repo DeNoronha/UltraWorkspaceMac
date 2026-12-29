@@ -92,10 +92,10 @@ cd android/DeckhandMonitor
 JAVA_HOME=/opt/homebrew/opt/openjdk@21 ANDROID_HOME=/opt/homebrew/share/android-commandlinetools ./gradlew assembleDebug
 for f in monitor:Monitor claude:Claude crypto:Crypto weather:Weather music:Music audiobooks:Audiobooks calendar:Calendar flights:Flights sky:Sky news:News verse:Verse tasks:Tasks haven:Haven tide:Tide strava:Training cask:Cask schiphol:Schiphol teletekst:Teletekst earth:Earth seo:SEO portfolio:Portfolio status:Status actions:Actions jira:Jira climate:Climate books:Books traffic:Traffic connection:Connection chess:Chess teams:Teams walk:Walk; do cp app/build/outputs/apk/${f%%:*}/debug/app-${f%%:*}-debug.apk ../../dist/bar-apps/Deckhand${f##*:}.apk; done
 cp ../../dist/bar-apps/DeckhandMonitor.apk ../../dist/DeckhandMonitor.apk
-cp vivocube/build/outputs/apk/debug/vivocube-debug.apk ../../dist/bar-apps/VivoCubeHelper.apk
+cp app/build/outputs/apk/homeassistant/debug/app-homeassistant-debug.apk ../../dist/bar-apps/VivoCubeHelper.apk
 ```
 
-`assembleDebug` builds all thirty-one page flavors, the screensaver, Deckhand Home and Home Assistant. Use `:home:assembleDebug` to build only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`) or `:vivocube:assembleDebug` for Home Assistant.
+`assembleDebug` builds every bar app flavor and Deckhand Home. Use `:home:assembleDebug` to build only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`) or `:app:assembleHomeassistantDebug` for Home Assistant.
 
 Install Home Assistant from Apps in Deckhand and enter the server URL and long-lived access token. Add the lights and switches you want, then click **Save to CoreBar**. If Deckhand prompts you, enter the verification code shown on the bar. Tap the Home Assistant icon on the CoreBar to open the dashboard. Four entity tiles fit across the screen, with horizontal scrolling for the rest. Its service starts in the background when the CoreBar boots.
 

@@ -17,4 +17,3 @@ dependencyResolutionManagement {
 rootProject.name = "DeckhandMonitor"
 include(":app")
 include(":home")
-include(":vivocube")
