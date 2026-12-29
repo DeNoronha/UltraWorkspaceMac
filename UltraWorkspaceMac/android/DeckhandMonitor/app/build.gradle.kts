@@ -61,6 +61,7 @@ android {
             Triple("chess", "nl.denoronha.deckhand.chess", "Chess"),
             Triple("teams", "nl.denoronha.deckhand.teams", "Teams"),
             Triple("walk", "nl.denoronha.deckhand.walk", "Walk"),
+            Triple("homeassistant", "nl.denoronha.deckhand.vivocube", "Home Assistant"),
             // Not a page of its own: the bar's screensaver, showing the pages Deckhand names (src/screensaver).
             Triple("screensaver", "nl.denoronha.deckhand.screensaver", "Deckhand Screensaver"),
         )
@@ -76,6 +77,15 @@ android {
                 buildConfigField("boolean", "ON_BAR", if (flavor in onBar) "true" else "false")
             }
         }
+        named("homeassistant") {
+            versionCode = 6
+            versionName = "1.5"
+            resValue("string", "notification_text", "Home Assistant controls")
+        }
+    }
+
+    sourceSets.named("homeassistant") {
+        assets.directories.add("../../../site/assets/img/icons/licenses/home-assistant")
     }
 
     buildTypes {
@@ -88,4 +98,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    add("homeassistantImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
 }

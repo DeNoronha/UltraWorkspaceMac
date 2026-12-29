@@ -189,7 +189,7 @@
   var side = document.getElementById('side'), view = document.getElementById('view'), status = document.getElementById('status'), dlg = document.getElementById('detail');
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function safeUrl(u) { return /^https:\/\//.test(u || '') ? u : ''; }
-  function isDeckhand(i) { return i.publisher === 'De Noronha Consulting'; }
+  function isDeckhand(i) { return i.distribution === 'bundled-with-deckhand'; }
   function glyph(i) { return CARD_GLYPH[i.id.split('.').pop()] || '▢'; }
   function where(i) {
     if (i.distribution === 'bundled-with-deckhand') return 'Ships with Deckhand';
