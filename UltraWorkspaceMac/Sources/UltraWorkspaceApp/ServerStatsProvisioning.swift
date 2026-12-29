@@ -176,7 +176,7 @@ struct ServerStatsProvisioning {
         let sealed: Data
     }
 
-    private func seal(_ payload: some Encodable) async throws -> String {
+    private func seal(_ payload: some Encodable) async throws -> Data {
         let peer = try await verifiedKey()
         let publicKey = try P256.KeyAgreement.PublicKey(x963Representation: peer)
         let privateKey = P256.KeyAgreement.PrivateKey()
@@ -188,7 +188,7 @@ struct ServerStatsProvisioning {
         guard let sealed = try AES.GCM.seal(data, using: key).combined else {
             throw ServerStatsSetupError.invalidResponse
         }
-        return try JSONEncoder().encode(Envelope(key: privateKey.publicKey.x963Representation, sealed: sealed)).base64EncodedString()
+        return try JSONEncoder().encode(Envelope(key: privateKey.publicKey.x963Representation, sealed: sealed)).base64EncodedData()
     }
 
     private struct Result: Decodable {
@@ -196,18 +196,18 @@ struct ServerStatsProvisioning {
         let error: String?
     }
 
-    private func request<Reply: Decodable>(_ method: String, argument: String? = nil,
+    private func request<Reply: Decodable>(_ method: String, argument: Data? = nil,
                                            timeout: TimeInterval = 10) async throws -> Reply {
         try Task.checkCancellation()
-        if let argument, argument.utf8.count > Self.maximumEnvelopeBytes {
+        if let argument, argument.count > Self.maximumEnvelopeBytes {
             throw ServerStatsSetupError.settingsTooLarge
         }
         guard let path = AdbBridge.find() else { throw ServerStatsSetupError.adbUnavailable }
         let bridge = AdbBridge(path: path, ip: device.address)
         guard await bridge.connect() else { throw ServerStatsSetupError.barUnavailable }
         try Task.checkCancellation()
-        let command = "content call --uri content://nl.denoronha.deckhand.serverstats --method \(method)"
-        let output = await bridge.shell(command + (argument.map { " --arg \($0)" } ?? ""), timeout: timeout)
+        let output = await bridge.contentCall("nl.denoronha.deckhand.serverstats", method: method,
+                                              base64Argument: argument, timeout: timeout)
         try Task.checkCancellation()
         guard let range = output.range(of: #"\bdata=[A-Za-z0-9+/]+={0,2}"#, options: .regularExpression),
               let data = Data(base64Encoded: String(output[range].dropFirst("data=".count))),
