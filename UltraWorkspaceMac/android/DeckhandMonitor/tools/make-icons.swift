@@ -68,6 +68,7 @@ let flavors: [Flavor] = [
     Flavor(name: "chess", top: "b58863", bottom: "3b2414", glyphColor: "ffffff", glyph: .fluent("chess_pawn_3d.png")),
     Flavor(name: "teams", top: "6366f1", bottom: "1e1b4b", glyphColor: "ffffff", glyph: .fluent("telephone_receiver_3d.png")),
     Flavor(name: "walk", top: "84cc16", bottom: "14532d", glyphColor: "ffffff", glyph: .fluent("paw_prints_3d.png")),
+    Flavor(name: "kiosk", top: "176e71", bottom: "162e49", glyphColor: "ffffff", glyph: .fluent("globe_with_meridians_3d.png")),
     // Deckhand Home is its own Gradle module (home/), not a flavor of the kiosk app.
     Flavor(name: "screensaver", top: "5b4bc4", bottom: "17123f", glyphColor: "ffffff", glyph: .fluent("crescent_moon_3d.png")),
     Flavor(name: "home", resDir: "home/src/main/res", top: "4b5a78", bottom: "1c2436", glyphColor: "ffffff", glyph: .house),

@@ -28,6 +28,7 @@ struct AppsView: View {
         case "connection": return "cloud.sun"
         case "chess": return "checkerboard.rectangle"
         case "teams": return "video.bubble"
+        case "kiosk": return "globe"
         case "walk": return "pawprint"
         case "screensaver": return "moon.zzz"
         case "status": return "exclamationmark.icloud"
@@ -58,6 +59,7 @@ struct AppsView: View {
         case "status": return "Whether Microsoft 365, Azure, AWS, Google Cloud and Workspace, GitHub, Cloudflare, Slack and other services are up, from their official status pages. Tap a service for what is going on."
         case "connection": return "How your connection is doing, hop by hop from this Mac over Wi-Fi and the router to your provider, the internet and the services you use, with a weather-style verdict on where a problem is. Reads an ASUS router (ZenWiFi) too."
         case "teams": return "Your next meetings with a countdown and a Join button, and speed-dial buttons for the people you call most. Joining and calling happen in Teams on this Mac."
+        case "kiosk": return "A fullscreen browser with a start URL, optional navigation restrictions, page zoom, and custom CSS. Runs directly on the CoreBar."
         case "walk": return "When the dog's next walk is due, fitted around your meetings and the rain: the best free moment today, whether it is dry, and Going now and Back home buttons that keep track of the walks."
         case "chess": return "Your Chess.com games and ratings: the board of each daily game with the last move, whose move it is and the time left, your recent results with accuracy, your rating per time control with its trend, and the puzzle of the day to solve on the bar."
         case "traffic": return "This Mac's network traffic: the rate in and out, and which hosts, services and apps use the most, in the spirit of Sniffnet but without capturing packets."
@@ -303,6 +305,13 @@ struct AppsView: View {
             TeamsSettings(feed: model.barPages.teams)
         case "walk":
             WalkSettings(feed: model.barPages.walk)
+        case "kiosk":
+            if let serial = model.selectedSerial, let ip = model.ipForSelected() {
+                let device = KioskBrowserDevice(serial: serial, address: ip)
+                KioskBrowserSettings(device: device, installing: model.barAppBusy == page).id(device)
+            } else {
+                Section { Footnote("Select a CoreBar to configure Kiosk Browser.") }
+            }
         case "status":
             StatusSettings()
         case "earth":

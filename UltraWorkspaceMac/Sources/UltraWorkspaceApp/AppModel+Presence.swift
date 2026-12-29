@@ -150,8 +150,28 @@ struct AdbBridge {
         await run(["-s", device, "uninstall", package], timeout: 60)
     }
 
-    func shell(_ cmd: String) async -> String {
-        await run(["-s", device, "shell", cmd], timeout: 10)
+    func shell(_ cmd: String, timeout: TimeInterval = 10) async -> String {
+        await run(["-s", device, "shell", cmd], timeout: timeout)
+    }
+
+    func contentCall(_ authority: String, method: String, base64Argument: Data? = nil,
+                     timeout: TimeInterval = 10) async -> String {
+        let command = "content call --uri content://\(authority) --method \(method)"
+        guard let base64Argument else { return await shell(command, timeout: timeout) }
+
+        var temporaryPath = Array((NSTemporaryDirectory() + "deckhand-adb.XXXXXX").utf8CString)
+        let descriptor = mkstemp(&temporaryPath)
+        guard descriptor >= 0 else { return "" }
+        let input = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        guard unlink(&temporaryPath) == 0 else { return "" }
+        do {
+            try input.write(contentsOf: base64Argument)
+            try input.seek(toOffset: 0)
+        } catch {
+            return ""
+        }
+        return await execute(["-s", device, "shell", "-T", command + #" --arg "$(cat)""#],
+                             timeout: timeout, input: input).output
     }
 
     /// Serials of devices attached over USB (anything `adb devices` lists that is not an ip:port).
@@ -232,10 +252,11 @@ struct AdbBridge {
         await execute(args, timeout: timeout).output
     }
 
-    private func execute(_ args: [String], timeout: TimeInterval) async -> (output: String, status: Int32) {
+    private func execute(_ args: [String], timeout: TimeInterval, input: FileHandle? = nil) async -> (output: String, status: Int32) {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .utility).async {
                 let p = Process(); p.executableURL = URL(fileURLWithPath: path); p.arguments = args
+                if let input { p.standardInput = input }
                 let pipe = Pipe(); p.standardOutput = pipe; p.standardError = pipe
                 do { try p.run() } catch { cont.resume(returning: ("", -1)); return }
                 let deadline = DispatchWorkItem { if p.isRunning { p.terminate() } }

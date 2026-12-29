@@ -36,6 +36,7 @@ A tiny full-screen kiosk app for the Sanytron UltraBar X CoreBar (Android 10, 14
 | traffic | nl.denoronha.deckhand.traffic | Traffic | /traffic (from the Mac: its network traffic per host, service and app from `nettop`, `TrafficFeed.swift`) |
 | books | nl.denoronha.deckhand.books | Books | /books (from the Mac: e-Boekhouden balances, results and open invoices with your API token, `BooksFeed.swift`) |
 | climate | nl.denoronha.deckhand.climate | Climate | /climate (from the Mac: tado heating, read and set, and the Netatmo station, `ClimateFeed.swift`) |
+| kiosk | nl.denoronha.deckhand.kiosk | Kiosk Browser | saved website URL (loaded directly on the CoreBar) |
 
 The flavors are declared in `app/build.gradle.kts` (one dimension, `page`); each sets `applicationId`, the `app_name` string and `BuildConfig.PAGE`. All thirty share one version: `versionCode 20` / `versionName 2.9` in `app/build.gradle.kts`, which must move together with `AppModel.barAppsVersion` in the Mac app (the Apps page compares the bar's copy against it) and the `version` fields in `site/marketplace/registry.json`. The shared code lives in `src/main`; everything icon-related per flavor lives in `src/<flavor>/res/` and is generated (see below).
 
@@ -92,9 +93,10 @@ cd android/DeckhandMonitor
 JAVA_HOME=/opt/homebrew/opt/openjdk@21 ANDROID_HOME=/opt/homebrew/share/android-commandlinetools ./gradlew assembleDebug
 for f in monitor:Monitor claude:Claude crypto:Crypto weather:Weather music:Music audiobooks:Audiobooks calendar:Calendar flights:Flights sky:Sky news:News verse:Verse tasks:Tasks haven:Haven tide:Tide strava:Training cask:Cask schiphol:Schiphol teletekst:Teletekst earth:Earth seo:SEO portfolio:Portfolio status:Status actions:Actions jira:Jira climate:Climate books:Books traffic:Traffic connection:Connection chess:Chess teams:Teams walk:Walk; do cp app/build/outputs/apk/${f%%:*}/debug/app-${f%%:*}-debug.apk ../../dist/bar-apps/Deckhand${f##*:}.apk; done
 cp ../../dist/bar-apps/DeckhandMonitor.apk ../../dist/DeckhandMonitor.apk
+cp app/build/outputs/apk/kiosk/debug/app-kiosk-debug.apk ../../dist/bar-apps/DeckhandKiosk.apk
 ```
 
-`assembleDebug` builds all thirty-one page flavors, the screensaver and Deckhand Home; `assembleClaudeDebug` etc. builds one, `:home:assembleDebug` only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`).
+`assembleDebug` builds all page flavors, the screensaver and Deckhand Home; `assembleClaudeDebug` etc. builds one, `:home:assembleDebug` only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`).
 
 The debug-signed APK is fine for the bar (it is an eng build). Kotlin, no Compose, no AndroidX. The Mac app installs these APKs from the Apps page (switch **Installed on the bar**, over Wi-Fi ADB; Settings → Debug bridge turns Wi-Fi ADB on over USB and keeps it on after reboots); `packaging/make-app.sh` bundles whatever is in `dist/bar-apps/` into Deckhand.app, so rebuild here before a release.
 
@@ -106,6 +108,14 @@ for f in dist/bar-apps/Deckhand*.apk; do adb install -r "$f"; done
 ```
 
 `-r` updates an installed card in place (same package, debug signature).
+
+## Kiosk Browser
+
+Install **Kiosk Browser** from **Apps** in Deckhand. Enter the start URL, optionally turn on **Restrict navigation** and add allowed URLs one per line, then choose **Save to CoreBar**. The start URL is always allowed. Extra entries match complete URLs, including the path and query, with fragments ignored. The restriction applies to pages opened in the kiosk, while a page can still load its images, scripts, and other resources.
+
+Set page zoom from 50% to 200%, or leave it at 100%. Add CSS in the same settings panel to style pages on the bar. A site’s content security policy may restrict custom CSS. The CoreBar stores these settings and loads the website directly, including after Deckhand quits. Use the bar’s Back control to leave the kiosk.
+
+For a local build, run `./gradlew :app:assembleKioskDebug` and copy `app/build/outputs/apk/kiosk/debug/app-kiosk-debug.apk` to `../../dist/bar-apps/DeckhandKiosk.apk` before packaging Deckhand.
 
 ## Test with an explicit URL
 

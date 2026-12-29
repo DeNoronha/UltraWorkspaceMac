@@ -338,7 +338,7 @@ final class AppSettings: ObservableObject {
             barCycle = p.barCycle ?? false
             barCycleMinutes = BarCycle.intervals.contains(p.barCycleMinutes ?? 0) ? p.barCycleMinutes! : 3
             barCyclePages = p.barCyclePages ?? []
-            screensaverPages = (p.screensaverPages ?? []).filter { AppModel.barAppCardPages.contains($0) }
+            screensaverPages = (p.screensaverPages ?? []).filter { AppModel.screensaverAppPages.contains($0) }
             screensaverSeconds = AppModel.screensaverIntervals.contains(p.screensaverSeconds ?? 0) ? p.screensaverSeconds! : 60
             audiobooksCover = p.audiobooksCover ?? false
             trafficWindow = [1, 10, 60].contains(p.trafficWindow ?? 0) ? p.trafficWindow! : 10
