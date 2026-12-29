@@ -79,6 +79,10 @@ android {
         }
     }
 
+    sourceSets.named("serverstats") {
+        assets.directories.add("../../../site/assets/img/icons/licenses/serverstats")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

@@ -23,6 +23,9 @@ cp "$ROOT/packaging/Info.plist" "$APP/Contents/Info.plist"
 if ls "$ROOT"/dist/bar-apps/*.apk >/dev/null 2>&1; then mkdir -p "$APP/Contents/Resources/bar-apps"; cp "$ROOT"/dist/bar-apps/*.apk "$APP/Contents/Resources/bar-apps/"; fi
 # The bar apps' launcher icons (made by android/DeckhandMonitor/tools/make-icons.swift), for the Apps page's list.
 mkdir -p "$APP/Contents/Resources/bar-app-icons"
+if [ -d "$ROOT/site/assets/img/icons/licenses" ]; then
+  cp -R "$ROOT/site/assets/img/icons/licenses" "$APP/Contents/Resources/bar-app-icons/"
+fi
 for d in "$ROOT"/android/DeckhandMonitor/app/src/*/res/mipmap-xxxhdpi/ic_launcher.png; do
   f=$(basename "$(dirname "$(dirname "$(dirname "$d")")")"); cp "$d" "$APP/Contents/Resources/bar-app-icons/$f.png"
 done
