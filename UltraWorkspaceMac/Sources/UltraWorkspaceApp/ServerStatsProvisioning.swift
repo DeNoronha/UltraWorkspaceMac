@@ -70,6 +70,7 @@ struct ServerStatsInspection: Decodable {
         enum Kind: String, Decodable {
             case pool = "Pool"
             case disk = "Disk"
+            case mount = "Mount"
         }
 
         enum Reason: String, Decodable {
@@ -79,6 +80,7 @@ struct ServerStatsInspection: Decodable {
         var id: Kind { kind }
 
         var message: String {
+            if kind == .mount { return "Glances could not list mounts. Test the connection again." }
             let items = kind == .pool ? "pools" : "disks"
             switch reason {
             case .denied:
@@ -111,7 +113,7 @@ struct ServerStatsDevice: Hashable {
 }
 
 enum ServerStatsSetupError: LocalizedError {
-    case adbUnavailable, barUnavailable, invalidResponse, changedDevice
+    case adbUnavailable, barUnavailable, invalidResponse, changedDevice, settingsTooLarge
     case rejected(String)
 
     var errorDescription: String? {
@@ -120,6 +122,7 @@ enum ServerStatsSetupError: LocalizedError {
         case .barUnavailable: "Could not connect to this CoreBar over the debug bridge."
         case .invalidResponse: "Server Stats did not respond. Confirm it is installed and try again."
         case .changedDevice: "The CoreBar setup key changed. Reload and verify the code on the bar."
+        case .settingsTooLarge: "The Server Stats settings are too large to send to the CoreBar. Select fewer disks or remove a source, then try again."
         case .rejected(let message): message
         }
     }
@@ -127,6 +130,7 @@ enum ServerStatsSetupError: LocalizedError {
 
 struct ServerStatsProvisioning {
     let device: ServerStatsDevice
+    private static let maximumEnvelopeBytes = 96_000
 
     static func code(for key: Data) -> String {
         SHA256.hash(data: key).prefix(6).map { String(format: "%02X", $0) }.joined()
@@ -195,6 +199,9 @@ struct ServerStatsProvisioning {
     private func request<Reply: Decodable>(_ method: String, argument: String? = nil,
                                            timeout: TimeInterval = 10) async throws -> Reply {
         try Task.checkCancellation()
+        if let argument, argument.utf8.count > Self.maximumEnvelopeBytes {
+            throw ServerStatsSetupError.settingsTooLarge
+        }
         guard let path = AdbBridge.find() else { throw ServerStatsSetupError.adbUnavailable }
         let bridge = AdbBridge(path: path, ip: device.address)
         guard await bridge.connect() else { throw ServerStatsSetupError.barUnavailable }

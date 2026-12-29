@@ -24,7 +24,7 @@ struct Flavor {
     var resDir: String? = nil
     let top: String             // gradient top colour, hex rrggbb (lighter)
     let bottom: String          // gradient bottom colour, hex rrggbb (darker)
-    let glyphColor: String      // hex rrggbb for vector glyphs
+    let glyphColor: String
     let glyph: Glyph
 }
 

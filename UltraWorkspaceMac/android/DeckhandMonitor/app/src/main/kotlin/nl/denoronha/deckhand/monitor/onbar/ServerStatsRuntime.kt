@@ -78,7 +78,8 @@ internal class ServerStatsRuntime(private val context: Context) {
         val priorRows = previous?.objects("storage")?.associateBy { it.getString("id") }.orEmpty()
         for (row in result.objects("storage")) {
             val id = row.getString("id")
-            val issue = issues[id.substringBefore(':')] ?: continue
+            val group = if (id.startsWith("fs:")) "mount" else id.substringBefore(':')
+            val issue = issues[group] ?: continue
             row.put("kind", issue.getString("kind")).put("issue", issue.getString("reason"))
             priorRows[id]?.let { row.put("name", it.getString("name")) }
         }

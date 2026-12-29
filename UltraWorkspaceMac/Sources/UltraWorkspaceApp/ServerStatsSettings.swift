@@ -272,7 +272,7 @@ private struct ServerStatsSourceEditor: View {
             draft.secret = nil
             resetConnection()
         }
-        .onChange(of: draft.url) { _ in resetConnection() }
+        .onChange(of: normalizedURL(draft.url)) { _ in resetConnection() }
         .onChange(of: draft.username) { _ in inspection = nil }
         .onChange(of: draft.secret) { _ in inspection = nil }
         .onChange(of: draft.machineId) { machine in

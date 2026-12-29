@@ -105,7 +105,7 @@ Build `./gradlew :app:assembleServerstatsDebug` and copy
 `app/build/outputs/apk/serverstats/debug/app-serverstats-debug.apk` to
 `../../dist/bar-apps/DeckhandServerStats.apk` before packaging Deckhand.
 
-Install it from **Apps → Server Stats** in Deckhand. Open Server Stats on the CoreBar to see its setup code, then enter the code in Deckhand. Add a source, test it from the bar, select the disks or pools you want to see, and save. Tap the Server Stats title on the bar to see the code again.
+Install **Server Stats** from **Apps** in Deckhand. Open the app on the CoreBar and enter the displayed setup code in Deckhand. If the bar already shows machines, tap **CoreBar setup** on the first tile to see the code. Add a source, test it from the bar, select the disks or pools to display, and save.
 
 The CoreBar stores the applied configuration and fetches readings directly. Its network must be able to reach each source. The Mac is used for installation and configuration. Use a read-only account for credentialed sources and an HTTPS endpoint with a certificate the CoreBar trusts.
 

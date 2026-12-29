@@ -213,14 +213,14 @@ internal object ServerStatsProviders {
             if (id.isEmpty() || temp == null) null else Sensor("gpu:$id", row.optString("name").ifBlank { id }, temp)
         }
         val gpu = gpuDevices + gpuSensors
-        val storage = if (discover || selectedStorage(source).isNotEmpty()) {
-            pluginRows(optionalPlugin("fs")).mapNotNull { row ->
-                val mount = row.optString("mnt_point")
-                if (mount.isEmpty()) null else storageRow("fs:$mount", mount, "Mount",
-                    row.number("percent") ?: ratio(row.number("used"), row.number("size")), row.number("size")?.toLong())
-            }
-        } else emptyList()
-        return if (discover) {
+        val needsStorage = discover || selectedStorage(source).isNotEmpty()
+        val filesystems = if (needsStorage) optionalPlugin("fs") else null
+        val storage = pluginRows(filesystems).mapNotNull { row ->
+            val mount = row.optString("mnt_point")
+            if (mount.isEmpty()) null else storageRow("fs:$mount", mount, "Mount",
+                row.number("percent") ?: ratio(row.number("used"), row.number("size")), row.number("size")?.toLong())
+        }
+        val result = if (discover) {
             val system = optionalPlugin("system") as? JSONObject
             discovery(listOf(choice("host", system?.optString("hostname").orEmpty().ifBlank { base.host })), storage, cpu, gpu)
         } else {
@@ -231,6 +231,10 @@ internal object ServerStatsProviders {
                 storage, System.currentTimeMillis() - ((quicklook.number("time_since_update") ?: 0.0) * 1000).toLong(),
             )
         }
+        if (needsStorage && filesystems == null) {
+            result.put("storageIssues", JSONArray().put(JSONObject().put("kind", "Mount").put("reason", "unavailable")))
+        }
+        return result
     }
 
     private fun trueNas(source: JSONObject, discover: Boolean): JSONObject {
