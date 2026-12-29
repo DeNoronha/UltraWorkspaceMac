@@ -97,6 +97,7 @@ final class AppModel: ObservableObject {
     let agentNetworkStats = NetworkStats()
     /// Layers in the last VivoCube package (for DotKey / card "next" stepping).
     var lastPublishedVivoLayers = 1
+    var lastPublishedHomeAssistantLayer: Int?
     var audiobooksTileTask: Task<Void, Never>?
     var lastAudiobooksTile: AudiobooksTile?
     var coverRefreshTask: Task<Void, Never>?

@@ -14,12 +14,15 @@ import android.util.Log
 import com.ultrabar.plugin.PluginClient
 import com.ultrabar.plugin.callback.A2UIActionCallResponder
 import com.ultrabar.plugin.callback.A2UIRenderResponder
+import com.ultrabar.plugin.callback.CallResponder
 import com.ultrabar.plugin.callback.ModuleEventResponder
 import com.ultrabar.plugin.callback.PluginListener
 import com.ultrabar.plugin.model.A2UIActionCallPayload
 import com.ultrabar.plugin.model.A2UIItem
 import com.ultrabar.plugin.model.A2UIRenderPayload
+import com.ultrabar.plugin.model.ActionSummary
 import com.ultrabar.plugin.model.ActionsPayload
+import com.ultrabar.plugin.model.CallPayload
 import com.ultrabar.plugin.model.ModuleEventPayload
 import com.ultrabar.plugin.model.ModuleType
 import com.ultrabar.plugin.model.RegisterPayload
@@ -54,16 +57,23 @@ class PluginService : Service() {
         const val MODULE_EVENT = "nl.denoronha.deckhand.MODULE"
         private const val CATALOG = "https://a2ui.org/specification/v0_9_1/catalogs/basic/catalog.json"
         private const val GLANCE_EVERY_MS = 60_000L
+        private const val HOME_ASSISTANT_TOGGLE = "vivocube.home_assistant.toggle"
+        private const val RELOAD_HOME_ASSISTANT = "reload-home-assistant"
         /** Not pages with a line of their own. */
         private val NO_CARD = setOf("home", "screensaver")
 
         fun start(ctx: Context) {
             try { ctx.startForegroundService(Intent(ctx, PluginService::class.java)) } catch (e: Exception) { Log.w(TAG, "Could not start the plugin service", e) }
         }
+
+        fun reloadHomeAssistant(context: Context) {
+            context.startForegroundService(Intent(context, PluginService::class.java).setAction(RELOAD_HOME_ASSISTANT))
+        }
     }
 
     private val main = Handler(Looper.getMainLooper())
     private var client: PluginClient? = null
+    private lateinit var homeAssistant: HomeAssistantCubeRuntime
     /** Cards on a launcher page: instance id to layout id, learned from the launcher's render notices. */
     private val instances = ConcurrentHashMap<String, String>()
     @Volatile private var glance: JSONObject? = null
@@ -76,28 +86,48 @@ class PluginService : Service() {
             ?.createNotificationChannel(NotificationChannel(CHANNEL, "Deckhand plugin", NotificationManager.IMPORTANCE_MIN))
         startForeground(1, Notification.Builder(this, CHANNEL).setContentTitle("Deckhand")
             .setContentText("Knob, keys and live cards").setSmallIcon(android.R.drawable.ic_menu_info_details).build())
+        homeAssistant = HomeAssistantCubeRuntime(applicationContext)
         connect()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == RELOAD_HOME_ASSISTANT) homeAssistant.reload()
+        return START_STICKY
+    }
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         try { client?.stop() } catch (_: Exception) {}
         client = null
+        homeAssistant.close()
         super.onDestroy()
     }
 
     private fun connect() {
         val c = PluginClient()
         c.setRegisterConfig(RegisterPayload().apply { name = "Deckhand"; packageName = this@PluginService.packageName; isConfig = false; supportsA2UI = true })
-        c.setActionsConfig(ActionsPayload(emptyList()))
+        c.setActionsConfig(ActionsPayload(listOf(ActionSummary().apply {
+            actionId = HOME_ASSISTANT_TOGGLE
+            name = "Toggle VivoCube light or switch"
+            description = "Toggle the light or switch configured in Deckhand when its VivoCube card is visible."
+        })))
         c.setPluginListener(Listener())
         client = c
         c.startAsync().exceptionally { e -> Log.w(TAG, "No plugin channel on this bar (launcher before 1.0.10?): ${e.message}"); null }
     }
 
     private inner class Listener : PluginListener {
+        override fun onCall(payload: CallPayload, responder: CallResponder) {
+            if (payload.actionId != HOME_ASSISTANT_TOGGLE) {
+                responder.sendError("UNKNOWN_ACTION", "No such Deckhand action", false, null)
+                return
+            }
+            homeAssistant.toggle { accepted ->
+                if (accepted) responder.sendSuccess(mapOf("accepted" to true))
+                else responder.sendError("NOT_READY", "The Home Assistant VivoCube card is unavailable or inactive", false, null)
+            }
+        }
+
         override fun onRegisterSuccess(payload: RegisterResultPayload) {
             Log.i(TAG, "Registered with the bar's launcher")
             client?.subscribeModuleEvents(ModuleType.DOT_KEY, ModuleType.KNOB_KEY)

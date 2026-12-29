@@ -44,6 +44,23 @@ final class AppSettings: ObservableObject {
     @Published var vivoSwitchMode: SwitchMode = .timed { didSet { save() } }
     /// Image file for the "Picture" card (copied into Application Support).
     @Published var vivoPicturePath: String = "" { didSet { save() } }
+    @Published var homeAssistantCard = HomeAssistantCardConfiguration() { didSet { save() } }
+    @Published private(set) var homeAssistantToken = ""
+
+    var homeAssistantCardReady: Bool {
+        guard (try? homeAssistantCard.connection(token: homeAssistantToken)) != nil else { return false }
+        return homeAssistantCard.iconMode != .custom || (
+            HomeAssistantCardAssets.hasImage(named: homeAssistantCard.onImage) &&
+            HomeAssistantCardAssets.hasImage(named: homeAssistantCard.offImage)
+        )
+    }
+
+    func saveHomeAssistantToken(_ value: String) -> Bool {
+        let account = SecretAccount.api("home-assistant-cube")
+        guard Store.shared.setSecret(value.isEmpty ? nil : value, for: account) == errSecSuccess else { return false }
+        homeAssistantToken = value
+        return true
+    }
 
     // MARK: Card preferences (2026-11-03)
     enum DateStyle: String, Codable, CaseIterable { case long, short, numeric }
@@ -173,6 +190,7 @@ final class AppSettings: ObservableObject {
         var vivoLayerCount: Int? = nil
         var vivoSwitchMode: SwitchMode? = nil
         var vivoPicturePath: String? = nil
+        var homeAssistantCard: HomeAssistantCardConfiguration? = nil
         // Retired cube cards (world clock / clock, 2026-11-03); kept so old settings.json still decodes.
         var worldClockZones: [String]? = nil
         var clockStyle: String? = nil
@@ -295,6 +313,7 @@ final class AppSettings: ObservableObject {
             vivoLayerCount = p.vivoLayerCount ?? 1
             vivoSwitchMode = p.vivoSwitchMode ?? .timed
             vivoPicturePath = p.vivoPicturePath ?? ""
+            homeAssistantCard = p.homeAssistantCard ?? HomeAssistantCardConfiguration()
             dateStyle = p.dateStyle ?? .long
             dateShowWeekday = p.dateShowWeekday ?? true
             dateShowYear = p.dateShowYear ?? true
@@ -344,16 +363,20 @@ final class AppSettings: ObservableObject {
             trafficWindow = [1, 10, 60].contains(p.trafficWindow ?? 0) ? p.trafficWindow! : 10
         }
         if let storedKey { accuWeatherKey = storedKey }
+        homeAssistantToken = Store.shared.secret(.api("home-assistant-cube")) ?? ""
     }
 
     func save() {
+        var safeHomeAssistantCard = homeAssistantCard
+        // The URL field can contain incomplete edits or credentials pasted by accident.
+        safeHomeAssistantCard.baseURL = (try? homeAssistantCard.endpoint().absoluteString) ?? ""
         let p = Persisted(locationMode: locationMode, manualCity: manualCity,
                           manualLat: manualLat, manualLon: manualLon,
                           units: units, clock24h: clock24h,
                           enabledThemes: nil, rotateSeconds: nil,
                           vivoThemes: vivoThemes, vivoSeconds: vivoSeconds,
                           coreCards: coreCards, deckhandPagePublished: deckhandPagePublished, accuWeatherKey: accuKeyInFile ? accuWeatherKey : nil, vivoRotationOn: vivoRotationOn, vivoLayerCount: vivoLayerCount,
-                          vivoSwitchMode: vivoSwitchMode, vivoPicturePath: vivoPicturePath,
+                          vivoSwitchMode: vivoSwitchMode, vivoPicturePath: vivoPicturePath, homeAssistantCard: safeHomeAssistantCard,
                           dateStyle: dateStyle, dateShowWeekday: dateShowWeekday, dateShowYear: dateShowYear,
                           cryptoCoins: cryptoCoins, cryptoCurrency: cryptoCurrency, calendarIDs: calendarIDs,
                           claudePlan: claudePlan, claudeDailyBudget: claudeDailyBudget, claudeNotifyWaiting: claudeNotifyWaiting, presenceWake: presenceWake, presenceSleepMinutes: presenceSleepMinutes, barFirewall: barFirewall,

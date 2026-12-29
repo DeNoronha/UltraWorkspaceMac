@@ -64,6 +64,9 @@
   .banner .glyph img { width:32%; aspect-ratio:1; object-fit:contain; border-radius:18%; box-shadow:0 10px 24px -10px rgba(17,17,17,.45) }
   .banner .glyph span { font-size:4.25rem }
   .banner.cube { background:linear-gradient(135deg,var(--viking-100) 0%,var(--surface) 70%) }
+  .banner.cube .glyph img { width:auto; height:84%; border-radius:12% }
+  .cube-previews { display:grid; grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); gap:1rem; margin:0; padding:0; list-style:none }
+  .cube-previews img { display:block; width:100%; max-width:240px; height:auto; border-radius:var(--radius-md) }
   .banner .tagline { position:absolute; left:.875rem; bottom:.75rem; font:400 .6875rem/1 var(--font-mono); letter-spacing:.06em; text-transform:uppercase; color:var(--ink-500); background:rgba(255,255,255,.85); padding:.3rem .45rem; border-radius:var(--radius-sm) }
   .info { display:grid; grid-template-columns:3.5rem minmax(0,1fr); gap:.875rem; align-items:start; padding:1rem }
   .info .ico { width:3.5rem; height:3.5rem; border-radius:var(--radius-md); overflow:hidden; background:var(--paper); border:1px solid var(--border); display:grid; place-items:center; font-size:1.5rem }
@@ -189,6 +192,7 @@
   var side = document.getElementById('side'), view = document.getElementById('view'), status = document.getElementById('status'), dlg = document.getElementById('detail');
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function safeUrl(u) { return /^https:\/\//.test(u || '') ? u : ''; }
+  function cubePreviews(i) { return i.kind === 'cube-card' && Array.isArray(i.preview) ? i.preview.map(safeUrl).filter(Boolean) : []; }
   function isDeckhand(i) { return i.publisher === 'De Noronha Consulting'; }
   function glyph(i) { return CARD_GLYPH[i.id.split('.').pop()] || '▢'; }
   function where(i) {
@@ -199,13 +203,17 @@
   }
   function banner(i, extra) {
     var c = 'banner' + (extra ? ' ' + extra : ''), b = safeUrl(i.banner), ic = safeUrl(i.icon);
-    if (i.kind === 'cube-card') return '<div class="' + c + ' cube"><div class="glyph"><span>' + glyph(i) + '</span></div><span class="tagline">VivoCube · 240 × 240</span></div>';
+    if (i.kind === 'cube-card') {
+      var preview = cubePreviews(i)[0] || ic;
+      var art = preview ? '<img src="' + esc(preview) + '" alt="" loading="lazy">' : '<span>' + glyph(i) + '</span>';
+      return '<div class="' + c + ' cube"><div class="glyph">' + art + '</div><span class="tagline">VivoCube · 240 × 240</span></div>';
+    }
     if (b && /\/screens\/bar-/.test(b)) return '<div class="' + c + ' strip"><img class="shot" src="' + esc(b) + '" alt="" loading="lazy"><span class="tagline">On the CoreBar</span></div>';
     if (b && b !== ic) return '<div class="' + c + '"><img class="shot" src="' + esc(b) + '" alt="" loading="lazy"></div>';
     return '<div class="' + c + '">' + (ic ? '<div class="blur" style="background-image:url(&quot;' + esc(ic) + '&quot;)"></div><div class="glyph"><img src="' + esc(ic) + '" alt="" loading="lazy"></div>' : '') + '</div>';
   }
   function card(i) {
-    var ic = safeUrl(i.icon), icon = i.kind === 'cube-card' || !ic ? '<span>' + glyph(i) + '</span>' : '<img src="' + esc(ic) + '" alt="" loading="lazy">';
+    var ic = safeUrl(i.icon), icon = !ic ? '<span>' + glyph(i) + '</span>' : '<img src="' + esc(ic) + '" alt="" loading="lazy">';
     return '<button class="item" type="button" data-id="' + esc(i.id) + '">' + banner(i) +
       '<div class="info"><div class="ico">' + icon + '</div><div>' +
       '<h3>' + esc(i.name) + '</h3><p class="by">by ' + esc(i.publisher) + (i.category ? ' · ' + esc(i.category) : '') + '</p>' +
@@ -256,10 +264,14 @@
       i.distribution === 'vendor-store' ? 'Deckhand → Apps → Marketplace (the bar downloads it from the vendor)' :
       i.kind === 'hotkey-pack' ? "The vendor's own client imports it; Deckhand's importer is planned" : 'Download, check the SHA-256, install';
     var dl = safeUrl(i.download), src = safeUrl(i.source), home = safeUrl(i.homepage);
+    var previews = cubePreviews(i);
     dlg.innerHTML = '<button class="close" type="button" aria-label="Close">✕</button>' + banner(i, 'd-banner') +
       '<div class="d-body"><div><h2 id="d-title">' + esc(i.name) + ' <span class="badge-v">v' + esc(i.version) + '</span></h2>' +
       '<p class="by">by ' + esc(i.publisher) + (i.category ? ' · ' + esc(i.category) : '') + '</p></div>' +
-      '<p style="margin:0">' + esc(i.summary) + '</p><dl>' +
+      '<p style="margin:0">' + esc(i.summary) + '</p>' +
+      (previews.length > 1 ? '<ul class="cube-previews" aria-label="Card previews">' + previews.map(function (url, index) {
+        return '<li><img src="' + esc(url) + '" alt="' + esc(i.name) + ' preview ' + (index + 1) + '" width="240" height="240"></li>';
+      }).join('') + '</ul>' : '') + '<dl>' +
       '<dt>Install</dt><dd>' + esc(install) + '</dd>' +
       (i.buttons ? '<dt>Buttons</dt><dd>' + esc(i.buttons) + (i.platform === 'windows' ? ' (shortcuts written for Windows)' : '') + '</dd>' : '') +
       '<dt>Licence</dt><dd>' + esc(i.license) + '</dd><dt>Id</dt><dd><code>' + esc(i.id) + '</code></dd>' +

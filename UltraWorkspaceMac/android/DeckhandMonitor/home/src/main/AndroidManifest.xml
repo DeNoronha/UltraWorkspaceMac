@@ -23,6 +23,18 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.Home">
 
+        <activity
+            android:name=".HomeAssistantSetupActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:screenOrientation="landscape" />
+
+        <provider
+            android:name=".HomeAssistantCubeProvisioning"
+            android:authorities="nl.denoronha.deckhand.home.homeassistant"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <!-- HOME + DEFAULT makes it a home-screen candidate (`cmd package set-home-activity` picks it);
              LAUNCHER keeps it openable from the bar's own launcher as an ordinary app. -->
         <activity
