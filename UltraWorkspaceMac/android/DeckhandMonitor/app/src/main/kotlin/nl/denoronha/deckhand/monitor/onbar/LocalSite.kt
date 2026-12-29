@@ -97,7 +97,9 @@ internal class LocalSite(private val ctx: Context, private val page: String, pri
         return try {
             when {
                 parts == listOf(page) -> text(shell(), "text/html")
-                page == "serverstats" -> if (method == "GET") serverStatsRoute(parts) else notFound()
+                page == "serverstats" && method == "GET" && parts == listOf(page, "data.json") ->
+                    text(serverStats.snapshot().toString(), "application/json")
+                page == "serverstats" -> notFound()
                 feed == null -> forward(parts, uri.encodedQuery, method)
                 parts == listOf(page, "data.json") -> {
                     val c = cfg()
@@ -115,16 +117,6 @@ internal class LocalSite(private val ctx: Context, private val page: String, pri
         } catch (e: Exception) {
             Log.w(TAG, "local ${uri.path} failed", e); notFound()
         }
-    }
-
-    private fun serverStatsRoute(parts: List<String>): WebResourceResponse {
-        val asset = when (parts) {
-            listOf(page, "data.json") -> return text(serverStats.snapshot().toString(), "application/json")
-            listOf(page, "geist.woff2") -> "serverstats-geist.woff2"
-            listOf(page, "geist-mono.woff2") -> "serverstats-geist-mono.woff2"
-            else -> return notFound()
-        }
-        return WebResourceResponse("font/woff2", null, ctx.assets.open(asset))
     }
 
     /** The Mac pages' data requests, passed to Deckhand unchanged. Only these shapes are forwarded. */
