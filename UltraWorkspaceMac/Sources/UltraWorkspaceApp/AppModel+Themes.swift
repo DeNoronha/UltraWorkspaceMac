@@ -16,6 +16,27 @@ extension AppModel {
     /// accepts it (`state:200` only means the module acknowledged the command).
     static let vivoSettleSeconds: UInt64 = 10
 
+    var lastPublishedHomeAssistantLayer: Int? {
+        vivoCubeSerial.flatMap { publishedHomeAssistantLayer(serial: $0) }
+    }
+
+    private func homeAssistantLayerKey(serial: String) -> String {
+        "VivoCube.HomeAssistantLayer.\(serial)"
+    }
+
+    private func publishedHomeAssistantLayer(serial: String) -> Int? {
+        UserDefaults.standard.object(forKey: homeAssistantLayerKey(serial: serial)) as? Int
+    }
+
+    private func rememberPublishedHomeAssistantLayer(_ layer: Int?, serial: String) {
+        let key = homeAssistantLayerKey(serial: serial)
+        if let layer {
+            UserDefaults.standard.set(layer, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
     /// Send the picked cards to the VivoCube as ONE package (≤6 layers), wait for the
     /// cube to apply it, then show card 1. "Switch every n s" = a Mac timer that writes
     /// property 9; "only by button" leaves switching to the DotKey / bar button.
@@ -88,10 +109,13 @@ extension AppModel {
             }
             self.cubeProgress.done("apply")
             self.cubeProgress.run("show")
-            if self.lastPublishedHomeAssistantLayer != nil || self.hasHomeAssistantSetupKey {
+            var configuredHomeAssistantLayer: Int?
+            let homeAssistantLayer = self.publishedHomeAssistantLayer(serial: serial)
+            if homeAssistantLayer != nil || self.hasHomeAssistantSetupKey {
                 do {
                     try await self.configureHomeAssistantCube(homeAssistant, session: session, serial: serial,
-                                                               layer: self.lastPublishedHomeAssistantLayer)
+                                                               layer: homeAssistantLayer)
+                    configuredHomeAssistantLayer = homeAssistantLayer
                 } catch is CancellationError {
                     return
                 } catch {
@@ -122,14 +146,15 @@ extension AppModel {
                     // One attempt per refresh interval, whatever the outcome: a failing upload is not something to
                     // hammer every tick (2026-11-04: 259 retries in two hours, a failure line in Activity each time).
                     lastRefresh = Date()
-                    let previousHomeAssistantLayer = self.lastPublishedHomeAssistantLayer
                     if await self.uploadPackage(cards, settings: settings, homeAssistant: homeAssistant,
                                                 session: session, serial: serial, force: false) {
                         try? await Task.sleep(nanoseconds: Self.vivoSettleSeconds * 1_000_000_000)
-                        if !Task.isCancelled, previousHomeAssistantLayer != self.lastPublishedHomeAssistantLayer {
+                        let homeAssistantLayer = self.publishedHomeAssistantLayer(serial: serial)
+                        if !Task.isCancelled, configuredHomeAssistantLayer != homeAssistantLayer {
                             do {
                                 try await self.configureHomeAssistantCube(homeAssistant, session: session, serial: serial,
-                                                                          layer: self.lastPublishedHomeAssistantLayer)
+                                                                          layer: homeAssistantLayer)
+                                configuredHomeAssistantLayer = homeAssistantLayer
                             } catch is CancellationError {
                                 break
                             } catch {
@@ -181,7 +206,7 @@ extension AppModel {
     func showCubeCard(_ layer: Int, session: CoreBarSession? = nil, serial: String? = nil) async -> Int? {
         guard let bar = selectedCoreBar, let session = session ?? self.session(for: bar), let serial = serial ?? vivoCubeSerial else { return nil }
         var widget = Self.widgetId(forLayer: layer)
-        if layer == lastPublishedHomeAssistantLayer {
+        if layer == publishedHomeAssistantLayer(serial: serial) {
             let variants: [HomeAssistantCardState] = [.on, .off, .unavailable]
             let ids = variants.map { Self.homeAssistantWidgetId($0, layer: layer) }
             if let current = await session.readLayerWidget(serial: serial),
@@ -290,9 +315,11 @@ extension AppModel {
             cubeProgress.fail("upload", "The cube's Wi-Fi is \(cubeWiFiLabel), so it cannot download cards. Set its Wi-Fi under Maintenance, wait for “connected”, then send again.")
             return false
         }
-        func accepted() {
+        func accepted() -> Bool {
+            // A newer Send can replace this task while an upload is in flight.
+            guard !Task.isCancelled else { return false }
             lastPublishedVivoLayers = names.count
-            lastPublishedHomeAssistantLayer = homeAssistantLayer
+            rememberPublishedHomeAssistantLayer(homeAssistantLayer, serial: serial)
             settings.vivoLayerCount = names.count
             vivoLayerNames = names
             vivoLayerImages = previews
@@ -301,14 +328,11 @@ extension AppModel {
             lastCubeSentAt = Date()
             lastCubeDigest = digest
             cubeProgress.done("upload")
+            return true
         }
         do {
             _ = try await session.upload(serial: serial, tgz: tgz)
-            // A newer Send replaced this task while the upload was in flight: its package is the one on the
-            // cube now, so this one's names and previews must not overwrite it.
-            if Task.isCancelled { return false }
-            accepted()
-            return true
+            return accepted()
         } catch {
             if case UltraBarError.uploadRejected(let why) = error, why == CoreBarSession.launcherExhaustedText,
                await restartBarLauncher(reason: "it is out of upload slots") {
@@ -316,14 +340,14 @@ extension AppModel {
                 cubeProgress.run("upload", note: "launcher restarted — sending again")
                 try? await Task.sleep(nanoseconds: 20_000_000_000)
                 if Task.isCancelled { return false }
-                if (try? await session.upload(serial: serial, tgz: tgz)) == true { accepted(); return true }
+                if (try? await session.upload(serial: serial, tgz: tgz)) == true { return accepted() }
             }
             if case UltraBarError.uploadRejected(let why) = error, why == CoreBarSession.moduleOfflineText,
                await recoverStaleCubeModule() {
                 cubeProgress.run("upload", note: "launcher restarted — sending again")
                 try? await Task.sleep(nanoseconds: 20_000_000_000)
                 if Task.isCancelled { return false }
-                if (try? await session.upload(serial: serial, tgz: tgz)) == true { accepted(); return true }
+                if (try? await session.upload(serial: serial, tgz: tgz)) == true { return accepted() }
             }
             let msg = FriendlyError.text(error)
             cubeProgress.fail("upload", msg)
@@ -365,6 +389,7 @@ extension AppModel {
         Task {
             do {
                 _ = try await session.upload(serial: serial, tgz: tgz)
+                self.rememberPublishedHomeAssistantLayer(nil, serial: serial)
                 self.selectFirstLayerAfterSettle(session: session, serial: serial)
                 self.say("\(size)×\(size) test accepted — in ~10 s: is the red frame visible on all four sides? Then the panel is ≥ \(size) px.")
             } catch { self.say("Size test failed: \(error.localizedDescription)") }
@@ -376,8 +401,9 @@ extension AppModel {
         guard let bar = selectedCoreBar, let session = session(for: bar) else { return }
         Task {
             let before = await session.readLayerWidget(serial: serial)
+            let homeAssistantFirst = publishedHomeAssistantLayer(serial: serial) == 1
             let ok: Bool
-            if lastPublishedHomeAssistantLayer == 1 {
+            if homeAssistantFirst {
                 let screen = await session.setScreen(serial: serial, on: true)
                 let selection = await showCubeCard(1, session: session, serial: serial)
                 ok = screen == 200 && selection == 200
@@ -388,7 +414,7 @@ extension AppModel {
             if ok {
                 self.vivoScreenOn = true
                 self.vivoLayerShowing = 1
-                if lastPublishedHomeAssistantLayer != 1 { self.vivoWidgetShowing = Self.widgetId(forLayer: 1) }
+                if !homeAssistantFirst { self.vivoWidgetShowing = Self.widgetId(forLayer: 1) }
                 self.vivoLayerIndex = 0
             }
             self.say(ok ? "Cube fixed: screen on, showing card 1." : "The bar did not confirm the fix — try again, or restart the cube.")
