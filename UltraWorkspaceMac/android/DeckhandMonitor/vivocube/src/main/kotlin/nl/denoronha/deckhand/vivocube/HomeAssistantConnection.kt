@@ -1,4 +1,4 @@
-package nl.denoronha.deckhand.home
+package nl.denoronha.deckhand.vivocube
 
 import okhttp3.Call
 import okhttp3.Dns

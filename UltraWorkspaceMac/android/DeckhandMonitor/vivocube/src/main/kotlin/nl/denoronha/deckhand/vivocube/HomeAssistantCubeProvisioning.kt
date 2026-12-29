@@ -1,10 +1,11 @@
-package nl.denoronha.deckhand.home
+package nl.denoronha.deckhand.vivocube
 
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import android.os.Binder
 import android.os.Bundle
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -48,12 +49,26 @@ class HomeAssistantCubeProvisioning : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         val app = requireNotNull(context).applicationContext
         app.enforceCallingPermission("android.permission.DUMP", "Home Assistant setup requires the debug bridge")
+        val callingIdentity = Binder.clearCallingIdentity()
         val body = try {
             when (method) {
                 "deviceKey" -> HomeAssistantCubeStore.deviceKey(app).put("ok", true)
+                "start" -> {
+                    VivoCubePluginService.start(app)
+                    JSONObject().put("ok", true)
+                }
+                "status" -> {
+                    val status = VivoCubePluginService.status()
+                    val configured = runCatching { load(app) != null }.getOrDefault(false)
+                    JSONObject().put("ok", true)
+                        .put("launcherConnected", status.launcherConnected)
+                        .put("vivoCubeDetected", status.vivoCubeDetected ?: JSONObject.NULL)
+                        .put("configuredCubeReachable", status.configuredCubeReachable.takeIf { configured } ?: JSONObject.NULL)
+                        .put("homeAssistantConfigured", configured)
+                }
                 "save" -> {
                     HomeAssistantCubeStore.save(app, arg)
-                    PluginService.reloadHomeAssistant(app)
+                    VivoCubePluginService.start(app, reload = true)
                     JSONObject().put("ok", true)
                 }
                 else -> errorReply("Unknown Home Assistant setup command.")
@@ -64,6 +79,8 @@ class HomeAssistantCubeProvisioning : ContentProvider() {
             errorReply("Check the Home Assistant and VivoCube settings.")
         } catch (_: Exception) {
             errorReply("The CoreBar could not apply the Home Assistant settings.")
+        } finally {
+            Binder.restoreCallingIdentity(callingIdentity)
         }
         return Bundle().apply { putString("result", encode(body.toString().toByteArray())) }
     }

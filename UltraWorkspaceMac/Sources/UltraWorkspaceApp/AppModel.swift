@@ -9,7 +9,14 @@ final class AppModel: ObservableObject {
     @Published var discovered: [CoreBar] = []
     @Published var paired: [Store.PairedCoreBar] = Store.shared.pairedCoreBars
     /// Another bar: its own data key goes to its apps at once (`repushConfig`).
-    @Published var selectedSerial: String? { didSet { if oldValue != selectedSerial { startLink(); barPages.repushConfig() } } }
+    @Published var selectedSerial: String? {
+        didSet {
+            guard oldValue != selectedSerial else { return }
+            resetVivoCubeHelperStatus()
+            startLink()
+            barPages.repushConfig()
+        }
+    }
 
     // Selected CoreBar state
     @Published var modules: [AttachedModule] = [] {
@@ -78,6 +85,9 @@ final class AppModel: ObservableObject {
     /// Settings → Bar home screen (AppModel+Home).
     @Published var barHome = BarHomeStatus()
     @Published var barHomeBusy: String?
+    @Published var vivoCubeHelper = VivoCubeHelperStatus()
+    @Published var vivoCubeHelperBusy: String?
+    var vivoCubeHelperTask: Task<Void, Never>?
     @Published var screensaver: CoreBarSession.ScreensaverConfig?
     // Persistent link ("Mac agent") that answers the CoreBar's push queries. Wording lives in `ConnectionText`.
     @Published var link: CoreBarLink.State = .stopped

@@ -1,4 +1,4 @@
-package nl.denoronha.deckhand.home
+package nl.denoronha.deckhand.vivocube
 
 import org.json.JSONException
 import org.json.JSONObject
@@ -29,8 +29,10 @@ internal class HomeAssistantCubeBarControl(
     @Synchronized
     fun reconcile(serial: String, layer: Int, widget: Int, widgets: Set<Int>): Boolean {
         if (layer !in IDS || widget !in widgets || widgets.any { it !in IDS }) return false
-        return withConnection(serial) { connection ->
+        var selectionRead = false
+        withConnection(serial) { connection ->
             val current = connection.readSelection(serial) ?: return@withConnection false
+            selectionRead = true
             if (current.layer != layer || current.widget !in widgets || current.widget == widget) {
                 return@withConnection true
             }
@@ -38,6 +40,7 @@ internal class HomeAssistantCubeBarControl(
             val value = (layer.toLong() shl 16) or widget.toLong()
             connection.request(WRITE_PROPERTY, property(serial).put("value", value)) != null
         }
+        return selectionRead
     }
 
     @Synchronized

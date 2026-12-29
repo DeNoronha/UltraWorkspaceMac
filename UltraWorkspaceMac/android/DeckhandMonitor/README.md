@@ -92,9 +92,12 @@ cd android/DeckhandMonitor
 JAVA_HOME=/opt/homebrew/opt/openjdk@21 ANDROID_HOME=/opt/homebrew/share/android-commandlinetools ./gradlew assembleDebug
 for f in monitor:Monitor claude:Claude crypto:Crypto weather:Weather music:Music audiobooks:Audiobooks calendar:Calendar flights:Flights sky:Sky news:News verse:Verse tasks:Tasks haven:Haven tide:Tide strava:Training cask:Cask schiphol:Schiphol teletekst:Teletekst earth:Earth seo:SEO portfolio:Portfolio status:Status actions:Actions jira:Jira climate:Climate books:Books traffic:Traffic connection:Connection chess:Chess teams:Teams walk:Walk; do cp app/build/outputs/apk/${f%%:*}/debug/app-${f%%:*}-debug.apk ../../dist/bar-apps/Deckhand${f##*:}.apk; done
 cp ../../dist/bar-apps/DeckhandMonitor.apk ../../dist/DeckhandMonitor.apk
+cp vivocube/build/outputs/apk/debug/vivocube-debug.apk ../../dist/bar-apps/VivoCubeHelper.apk
 ```
 
-`assembleDebug` builds all thirty-one page flavors, the screensaver and Deckhand Home; `assembleClaudeDebug` etc. builds one, `:home:assembleDebug` only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`).
+`assembleDebug` builds all thirty-one page flavors, the screensaver, Deckhand Home and VivoCube Helper. Use `:home:assembleDebug` to build only the home screen (`cp home/build/outputs/apk/debug/home-debug.apk ../../dist/bar-apps/DeckhandHome.apk`) or `:vivocube:assembleDebug` for the helper.
+
+Install VivoCube Helper in Deckhand under Bar System. The helper runs with either home screen and keeps Home Assistant credentials on the CoreBar. Manage the entity, icons, and setup verification under VivoCube → Card settings → Home Assistant.
 
 The debug-signed APK is fine for the bar (it is an eng build). Kotlin, no Compose, no AndroidX. The Mac app installs these APKs from the Apps page (switch **Installed on the bar**, over Wi-Fi ADB; Settings → Debug bridge turns Wi-Fi ADB on over USB and keeps it on after reboots); `packaging/make-app.sh` bundles whatever is in `dist/bar-apps/` into Deckhand.app, so rebuild here before a release.
 

@@ -12,8 +12,8 @@ android {
         applicationId = "nl.denoronha.deckhand.home"
         minSdk = 29
         targetSdk = 34
-        versionCode = 11
-        versionName = "1.10"
+        versionCode = 10
+        versionName = "1.9"
     }
 
     buildFeatures {
@@ -41,7 +41,6 @@ android {
 // (PluginService). The SDK and what its guide says it needs.
 dependencies {
     implementation("com.github.Qinkunex:ultrabarx-integration-sdk:1.1.1")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.netty:netty-all:4.1.94.Final")
     implementation("com.fasterxml.jackson.core:jackson-databind:2.15.2")
     implementation("org.slf4j:slf4j-simple:2.0.7")

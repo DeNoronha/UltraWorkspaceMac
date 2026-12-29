@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">VivoCube Helper</string>
+    <string name="notification_text">Home Assistant controls</string>
+</resources>

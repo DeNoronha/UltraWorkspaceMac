@@ -426,14 +426,24 @@ struct HomeAssistantCardSettings: View {
     }
 
     private var coreBarSection: some View {
-        Section {
-            if setupVerified || model.hasHomeAssistantSetupKey {
-                StatusLabel("CoreBar verified for this feature.", .ok)
-            } else if model.link != .connected {
+        let helper = model.vivoCubeHelper
+        let helperMissing = helper.checkedAt != nil && helper.installed == nil
+        let verified = setupVerified || model.hasHomeAssistantSetupKey
+        return Section {
+            if helperMissing {
+                StatusLabel("Install VivoCube Helper in Bar System first.", .attention)
+            } else if verified {
+                StatusLabel("VivoCube Helper verified on this CoreBar.", .ok)
+            } else if !model.link.isConnected {
                 StatusLabel("Connect Deckhand to your CoreBar to verify its setup code.", .info)
             }
-            Button("Show Setup Code on CoreBar") { handleSetupCode(verify: false) }
-                .disabled(model.link != .connected || setupTask != nil)
+            HStack {
+                Button("Show Setup Code on CoreBar") { handleSetupCode(verify: false) }
+                    .disabled(!model.link.isConnected || helperMissing || setupTask != nil)
+                if !verified || helperMissing {
+                    Button("Open Bar System") { model.nav = .barSystem }
+                }
+            }
             if showingCode {
                 LabeledContent("CoreBar setup code") {
                     HStack {
@@ -449,7 +459,7 @@ struct HomeAssistantCardSettings: View {
         } header: {
             Text("CoreBar setup")
         } footer: {
-            Footnote("Install the Deckhand Home preview on the CoreBar and verify its setup code. The launcher’s Toggle VivoCube light or switch action controls the entity while the card is visible.")
+            Footnote("Install VivoCube Helper in Bar System and verify the setup code it shows on the CoreBar. Then send your cards from the VivoCube page.")
         }
         .onChange(of: model.selectedSerial) { _ in resetSetupCode() }
         .onDisappear { resetSetupCode() }
@@ -457,7 +467,7 @@ struct HomeAssistantCardSettings: View {
 
     private var canVerifyCode: Bool {
         let normalized = setupCode.filter { !$0.isWhitespace && $0 != "-" }
-        return model.link == .connected && setupTask == nil && normalized.utf8.count == 12 &&
+        return model.link.isConnected && setupTask == nil && normalized.utf8.count == 12 &&
             normalized.utf8.allSatisfy { (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }
     }
 

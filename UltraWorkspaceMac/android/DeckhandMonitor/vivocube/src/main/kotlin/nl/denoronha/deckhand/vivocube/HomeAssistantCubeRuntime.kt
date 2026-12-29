@@ -1,4 +1,4 @@
-package nl.denoronha.deckhand.home
+package nl.denoronha.deckhand.vivocube
 
 import android.content.Context
 import android.os.SystemClock
@@ -16,6 +16,8 @@ internal class HomeAssistantCubeRuntime(private val context: Context) : Closeabl
     private var state = HomeAssistantState.UNAVAILABLE
     private var lastCheck = -1_000L
     private var nextCheck: ScheduledFuture<*>? = null
+    @Volatile var configuredCubeReachable: Boolean? = null
+        private set
 
     init {
         reload()
@@ -39,6 +41,7 @@ internal class HomeAssistantCubeRuntime(private val context: Context) : Closeabl
         control = null
         installation = next
         state = HomeAssistantState.UNAVAILABLE
+        configuredCubeReachable = null
         if (next == null) return@execute
         control = HomeAssistantCubeBarControl("127.0.0.1", next.barToken, next.barPin, next.barPort)
         connection = HomeAssistantConnection(next.baseURL, next.token, next.entityID, next.allowLocalHTTP) { update ->
@@ -68,7 +71,7 @@ internal class HomeAssistantCubeRuntime(private val context: Context) : Closeabl
             HomeAssistantState.OFF -> 200 + current.layer
             HomeAssistantState.UNAVAILABLE -> 400 + current.layer
         }
-        control?.reconcile(current.serial, current.layer, widget, current.widgets)
+        configuredCubeReachable = control?.reconcile(current.serial, current.layer, widget, current.widgets)
         lastCheck = SystemClock.elapsedRealtime()
     }
 

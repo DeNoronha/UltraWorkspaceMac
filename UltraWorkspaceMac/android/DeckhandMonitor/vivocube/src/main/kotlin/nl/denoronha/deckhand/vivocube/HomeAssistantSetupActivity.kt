@@ -1,4 +1,4 @@
-package nl.denoronha.deckhand.home
+package nl.denoronha.deckhand.vivocube
 
 import android.app.Activity
 import android.graphics.Color
